@@ -49,11 +49,55 @@ def normalize_path(raw: str | Path | None) -> Path | None:
     return Path(cleaned) if cleaned else None
 
 
+def is_reparse_link(path: Path) -> bool:
+    """True for a symlink or a Windows directory junction. Missing paths are not links."""
+    try:
+        if path.is_symlink():
+            return True
+        checker = getattr(path, "is_junction", None)
+        if callable(checker) and checker():
+            return True
+    except OSError:
+        return True
+    return False
+
+
+def path_contains_reparse(path: Path) -> bool:
+    """True when path or an existing ancestor is a symlink or directory junction."""
+    current = Path(path)
+    seen: set[str] = set()
+    while True:
+        key = os.path.normcase(str(current))
+        if key in seen:
+            return True
+        seen.add(key)
+        if is_reparse_link(current):
+            return True
+        parent = current.parent
+        if parent == current:
+            return False
+        current = parent
+
+
+def user_profile_dir() -> Path:
+    """Return the OS user home directory (for AI agent client user-level skill paths)."""
+    if os.name == "nt":
+        raw = os.environ.get("USERPROFILE") or os.environ.get("HOME")
+        if raw:
+            return Path(raw)
+    else:
+        raw = os.environ.get("HOME")
+        if raw:
+            return Path(raw)
+    return Path.home()
+
+
 def home_dir() -> Path:
+    """Return the xian-skills application management home (default ~/.xian-skills or XIAN_HOME)."""
     override = os.environ.get("XIAN_HOME")
     if override:
-        return normalize_path(override) or (Path.home() / ".xian-skills")
-    return Path.home() / ".xian-skills"
+        return normalize_path(override) or (user_profile_dir() / ".xian-skills")
+    return user_profile_dir() / ".xian-skills"
 
 
 def config_path() -> Path:
@@ -160,30 +204,9 @@ def load_config(path: Path | None = None) -> Config:
 
 
 def write_cli_wrappers(base_home: Path | None = None) -> dict:
-    root = Path(base_home) if base_home else home_dir()
-    bin_dir = root / "bin"
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    py_exe = str(Path(sys.executable).resolve())
-    py_posix = Path(sys.executable).resolve().as_posix()
+    from xian_skills.install.launcher import write_launchers
 
-    cmd_path = bin_dir / "xian.cmd"
-    cmd_path.write_text(
-        f'@echo off\r\n"{py_exe}" -m xian_skills %*\r\n',
-        encoding="utf-8",
-    )
-
-    ps1_path = bin_dir / "xian.ps1"
-    ps1_path.write_text(
-        f'& "{py_exe}" -m xian_skills @args\r\nexit $LASTEXITCODE\r\n',
-        encoding="utf-8",
-    )
-
-    sh_path = bin_dir / "xian"
-    sh_path.write_text(
-        f'#!/usr/bin/env sh\nexec "{py_posix}" -m xian_skills "$@"\n',
-        encoding="utf-8",
-    )
-    return {"bin_dir": str(bin_dir), "cmd": str(cmd_path), "ps1": str(ps1_path), "sh": str(sh_path)}
+    return write_launchers(base_home)
 
 
 def save_config(cfg: Config) -> None:

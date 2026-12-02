@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from xian_skills.config.model import home_dir, load_config, normalize_path, save_config
+from xian_skills.config.model import home_dir, load_config, normalize_path, save_config, user_profile_dir
 from xian_skills.errors import EnvError, NeedConfirm, XianError
 from xian_skills.version import __version__
 
@@ -67,27 +67,10 @@ def _clients(cfg, adb):
     return discover_client(adb, cfg.data.get("channels") or {})
 
 
-def _write_launcher() -> None:
-    exe = Path(sys.executable).with_name("xian.exe")
-    if not exe.is_file():
-        alt = Path(sys.executable).parent / "Scripts" / "xian.exe"
-        if alt.is_file():
-            exe = alt
-    home = home_dir()
-    bin_dir = home / "bin"
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    if exe.is_file():
-        (home / "xian-launcher.txt").write_text(str(exe) + "\n", encoding="utf-8")
-    bundled = Path(__file__).resolve().parents[3] / "installers" / "windows" / "xian.cmd"
-    if bundled.is_file():
-        (bin_dir / "xian.cmd").write_bytes(bundled.read_bytes())
-    target_posix = (exe if exe.is_file() else Path(sys.executable)).resolve().as_posix()
-    if exe.is_file():
-        (bin_dir / "xian").write_text(f'#!/usr/bin/env sh\nexec "{target_posix}" "$@"\n', encoding="utf-8")
-        (bin_dir / "xian.ps1").write_text(f'& "{exe.resolve()}" @args\r\nexit $LASTEXITCODE\r\n', encoding="utf-8")
-    else:
-        (bin_dir / "xian").write_text(f'#!/usr/bin/env sh\nexec "{target_posix}" -m xian_skills "$@"\n', encoding="utf-8")
-        (bin_dir / "xian.ps1").write_text(f'& "{Path(sys.executable).resolve()}" -m xian_skills @args\r\nexit $LASTEXITCODE\r\n', encoding="utf-8")
+def _write_launcher() -> dict:
+    from xian_skills.install.launcher import write_launchers
+
+    return write_launchers(home_dir())
 
 
 def cmd_tools_decompiler(args):
@@ -184,7 +167,7 @@ def cmd_status(args):
     data_path = Path(cfg.data_dir).resolve()
     status["warehouse"] = {
         "data_dir": str(data_path),
-        "user_store": str(Path.home() / ".xian-skills" / "data"),
+        "user_store": str(home_dir() / "data"),
         "inside_project_tree": "xian-skills" in data_path.parts,
         "channels": extracted,
     }
@@ -619,38 +602,111 @@ def cmd_cache_clean(args):
 
 
 def cmd_install(args):
-    from xian_skills.install.apply import install_skills, skills_source, write_receipt
+    from xian_skills.install.apply import format_install_report, install_skills, skills_source, write_receipt
+    from xian_skills.install.registry import parse_platform_selection
 
-    cfg = _cfg(args)
-    platforms = [item.strip() for item in args.platform.split(",") if item.strip()] or [
-        "claude-code",
-        "codex",
-        "cursor",
-        "kimi-code",
-        "kiro",
-        "workbuddy",
-        "doubao-work",
-    ]
-    install_user = args.user or not args.project
-    _write_launcher()
-    payload = install_skills(
-        skills_source(args.source),
-        Path.home(),
-        _p(args.project) if args.project else None,
-        platforms,
-        force=args.force,
-        backup_root=cfg.data_dir.parent / "backup",
+    app_home = home_dir()
+    user_home = user_profile_dir()
+    proj_path = _p(args.project) if args.project else None
+    install_user = bool(args.user or not args.project)
+    dry_run = bool(getattr(args, "dry_run", False))
+
+    selection = parse_platform_selection(
+        args.platform,
+        user_home=user_home,
+        project=proj_path,
         install_user=install_user,
     )
-    write_receipt(cfg.data_dir.parent / "install.json", payload)
-    _print(payload, args.json)
+
+    if not dry_run:
+        _write_launcher()
+
+    payload = install_skills(
+        skills_source(args.source),
+        user_home,
+        proj_path,
+        selection["selected"],
+        force=args.force,
+        backup_root=app_home / "backup",
+        install_user=install_user,
+        dry_run=dry_run,
+        dist_root=app_home / "dist",
+    )
+    payload["selection_mode"] = selection["mode"]
+    payload["app_home"] = str(app_home)
+    if selection.get("fallback_shared_only"):
+        payload["selection_note"] = (
+            "未检测到已安装的特定 AI 客户端配置，已按默认非侵入策略仅部署通用共享目录（.agents/skills）；"
+            "如需预装指定客户端请加 --platform <id>，或加 --platform all 全量生成。"
+        )
+    if selection["mode"] in {"auto", "auto-default"}:
+        payload["detected_platforms"] = [
+            pid for pid, det in selection["detections"].items() if det.get("detected")
+        ]
+
+    if not dry_run:
+        write_receipt(app_home / "install.json", payload)
+
+    _print(payload, args.json, format_install_report(payload))
     return 0
 
 
-def cmd_platforms(_args):
-    from xian_skills.install.apply import PLATFORMS
+def cmd_platforms(args):
+    from xian_skills.install.registry import (
+        build_legacy_platforms_view,
+        detect_all_platforms,
+        format_platforms_table,
+        get_platform_spec,
+    )
 
-    _print(PLATFORMS, _args.json)
+    view = build_legacy_platforms_view()
+    raw_filter = getattr(args, "platform", "") or ""
+    if raw_filter.strip():
+        wanted: list[str] = []
+        for token in (part.strip() for part in raw_filter.split(",") if part.strip()):
+            spec = get_platform_spec(token)
+            if spec.id not in wanted:
+                wanted.append(spec.id)
+        view = {pid: view[pid] for pid in wanted}
+
+    show_detect = bool(getattr(args, "detect", False))
+    if show_detect:
+        proj = _p(args.project) if getattr(args, "project", "") else None
+        detections = detect_all_platforms(user_home=user_profile_dir(), project=proj)
+        for pid, row in view.items():
+            row["detection"] = detections.get(pid)
+
+    _print(view, args.json, format_platforms_table(view, show_detect=show_detect))
+    return 0
+
+
+def cmd_mcp_serve(args):
+    from xian_skills.mcp.server import run_stdio_server
+
+    return run_stdio_server(_cfg(args))
+
+
+def cmd_mcp_config(args):
+    from xian_skills.mcp.config_helper import apply_claude_desktop_config
+
+    app_home = home_dir()
+    payload = apply_claude_desktop_config(
+        config_file=args.target_config or None,
+        write=bool(args.write),
+        app_home=app_home,
+        backup_root=app_home / "backup",
+        user_home=user_profile_dir(),
+    )
+    lines = [
+        f"状态: {payload['status']} | 目标配置: {payload['config_path']}",
+    ]
+    if payload.get("backup_path"):
+        lines.append(f"已备份原配置至: {payload['backup_path']}")
+    lines.append("Claude Desktop MCP 配置片段:")
+    lines.append(payload["snippet_json"])
+    for warn in payload.get("warnings") or []:
+        lines.append(f"注意: {warn}")
+    _print(payload, args.json, "\n".join(lines))
     return 0
 
 
@@ -905,16 +961,32 @@ def build_parser() -> argparse.ArgumentParser:
     clean.add_argument("--yes", action="store_true")
     clean.set_defaults(func=cmd_cache_clean)
 
-    install = sub.add_parser("install", help="安装技能到各个 Agent 平台目录")
-    install.add_argument("--platform", default="", help="逗号分隔。默认七个平台")
-    install.add_argument("--project", default="", help="安装到这个项目目录。只写了项目时，不改用户目录")
-    install.add_argument("--user", action="store_true", help="安装到当前用户的技能目录")
-    install.add_argument("--source", default="")
+    install = sub.add_parser("install", help="安装技能到目标 AI Agent 平台目录或生成上传包")
+    install.add_argument(
+        "--platform",
+        default="",
+        help="逗号分隔的平台 ID/别名，或 auto（默认按检测与共享目录安装）、all（全量安装全部已注册平台）",
+    )
+    install.add_argument("--project", default="", help="安装到该项目目录；仅指定 --project 时不写用户目录")
+    install.add_argument("--user", action="store_true", help="安装到当前用户的 AI 客户端技能目录")
+    install.add_argument("--source", default="", help="指定权威 skills 源目录")
     install.add_argument("--force", action="store_true", help="目标已有不同内容时先备份再覆盖")
+    install.add_argument("--dry-run", dest="dry_run", action="store_true", help="预览安装计划、去重与冲突，不写入任何文件")
     install.set_defaults(func=cmd_install)
 
-    platforms = sub.add_parser("platforms", help="查看平台适配说明")
+    platforms = sub.add_parser("platforms", help="查看支持的 AI Agent 平台规范、路径与检测状态")
+    platforms.add_argument("--detect", action="store_true", help="轻量检测本机已安装的目标 AI 客户端")
+    platforms.add_argument("--platform", default="", help="按逗号分隔的平台 ID 或别名过滤")
+    platforms.add_argument("--project", default="", help="可选项目路径，用于检测项目级客户端标记")
     platforms.set_defaults(func=cmd_platforms)
+
+    mcp_serve = sub.add_parser("mcp-serve", help="启动本地安全只读 MCP stdio 服务（供 Claude Desktop 等连接）")
+    mcp_serve.set_defaults(func=cmd_mcp_serve)
+
+    mcp_cfg = sub.add_parser("mcp-config", help="生成或安全合并写入 Claude Desktop 本地只读 MCP 配置")
+    mcp_cfg.add_argument("--write", action="store_true", help="备份后幂等写入 claude_desktop_config.json（保留其他 MCP 服务）")
+    mcp_cfg.add_argument("--target-config", dest="target_config", default="", help="显式指定目标配置文件路径")
+    mcp_cfg.set_defaults(func=cmd_mcp_config)
     return parser
 
 
@@ -948,14 +1020,20 @@ def main(argv=None) -> int:
     try:
         return args.func(args)
     except NeedConfirm as exc:
-        _print({"error": str(exc), "confirm": True, **(exc.payload or {})}, getattr(args, "json", False))
-        return exc.code
+        return _fail({"error": str(exc), "confirm": True, **(exc.payload or {})}, args, exc.code)
     except (XianError, EnvError) as exc:
-        _print({"error": str(exc), **(exc.payload or {})}, getattr(args, "json", False))
-        return exc.code
+        return _fail({"error": str(exc), **(exc.payload or {})}, args, exc.code)
     except KeyError as exc:
-        _print({"error": str(exc)}, getattr(args, "json", False))
-        return 1
+        return _fail({"error": str(exc)}, args, 1)
+
+
+def _fail(payload, args, code: int) -> int:
+    """MCP stdio must keep stdout protocol-clean, including startup failures."""
+    if getattr(args, "cmd", None) == "mcp-serve":
+        sys.stderr.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        return code
+    _print(payload, getattr(args, "json", False))
+    return code
 
 
 if __name__ == "__main__":

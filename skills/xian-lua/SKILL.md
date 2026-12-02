@@ -1,59 +1,57 @@
 ---
 name: xian-lua
 description: >-
-  解密《一念逍遥》Lua AssetBundle，调用反编译器反编译 LuaJIT，导出配置表 JSON 并检索表名、字段、常量与跨表引用。
-  当用户要解密 Lua、导表、建索引或查询游戏道具、神通、配置数值时使用。
+  构建《一念逍遥》双位宽（Lua64+Lua32独有）标准反编译与 config_lua 导表管线，并提供字节码搜索、函数切片、全字段索引与跨表引用检索。
+  当用户要解密反编译 Lua、导出配置表、查字段/函数行号或检索道具神通配置时使用。
 ---
 
 # xian-lua
 
+动手前必读 [references/lua-pipeline-and-probes.md](references/lua-pipeline-and-probes.md)，了解 `Lua64 + Lua32` 非对称分片补全、`config_lua` 隔离与 `*_partN` 合表规则。
+
 ## CLI 调用入口
 
-不要假设当前工作目录在源码仓库或 `xian` 已加入 `PATH`，按当前 Shell 调用启动器（下文 `xian` 均指该启动器，可用 `xian lua --help`、`xian query --help` 查参数）：
+不要假设当前工作目录在源码仓库或 `xian` 已加入 `PATH`，按当前 Shell 调用启动器（可用 `xian lua --help`、`xian query --help` 查参数）：
 
 - **PowerShell**：`& (Join-Path $(if ($env:XIAN_HOME) { $env:XIAN_HOME } else { Join-Path $HOME ".xian-skills" }) "bin\xian.ps1") <子命令>`
 - **Windows CMD**：`"%USERPROFILE%\.xian-skills\bin\xian.cmd" <子命令>`（自定义 `XIAN_HOME` 时用 `"%XIAN_HOME%\bin\xian.cmd"`）
 - **Git Bash / POSIX sh**：`"${XIAN_HOME:-$HOME/.xian-skills}/bin/xian" <子命令>`
 
-若启动器未初始化，提示用户在仓库目录执行 `installers\windows\install.ps1`。
+## 标准一键构建与敏捷代码探针（推荐）
 
-## 解密、导表与查询命令
+拿到客户端快照或本地目录后，**优先使用 `xian lua build`**，不要只解单边 `Lua64`（会漏掉约 200 张 `Lua32` 独有分片表），也不要把 `managers/` 代码混导成假配置表：
 
 ```text
-xian lua decode --input <Lua64目录> --output <输出> --tag Lua64
-xian lua decode --input <文本资源> --output <字节码> --raw
-xian lua decompile --input <字节码目录> --output <源码目录>
-xian lua tables --input <源码目录> --output <JSON目录>
-xian lua constants --input <file.lua> --output <file.json>
-xian lua index --lua <源码> --tables <JSON> --output <索引>
-xian query --build-catalog <导表目录> --output <索引目录> --channel official --version <版本> --snapshot <快照>
-xian query --catalog <索引目录> --q "<中文名称>" --json
-xian query --link <记录id> --tables-dir <导表目录> --link-mode all --channel official --version <版本> --snapshot <快照> --json
-xian query --index <索引> --kind field --q <英文字段名> --json
-xian query --index <索引> --kind table --q <表名关键词> --json
-xian query --table <某表.json> --field <字段> --op eq --value <值> --json
-xian search --root <目录> --q <英文记录key或文本> --json
+xian lua build --channel official --snapshot latest --json
+xian lua build --src <本地files目录> [--apk <base.apk>] --channel official --json
+xian lua bc-grep --root <字节码目录> --q "<属性键或协议名>" --json
+xian lua extract-fn --file <Lua源码文件> [--func <函数名> | --lines 1200:1280] --json
+xian lua constants --input <字节码文件或目录> --output <constants.json> --json
 ```
 
-## 查询入口选择
+分步底层命令（需要局部调试时使用）：
+```text
+xian lua decode --input <Lua目录> --output <字节码目录> --tag Lua64
+xian lua decompile --input <字节码目录> --output <源码目录> [--match "<正则>"]
+xian lua tables --input <源码/config_lua目录> --output <JSON目录>
+xian lua index --lua <源码目录> --tables <JSON目录> --output <索引目录>
+```
 
-- **查中文名称**（如道具、神通、领域名称）：`xian query --catalog <索引目录> --q "<中文名>"`
-- **查英文字段名分布在哪些表**（如查找含 `attack` 字段的表）：`xian query --index <索引> --kind field --q <字段名>`
-- **查英文记录 key 或常量定义**（如查找 `attack_grow_rate` 的定义）：`xian search --root <导表或源码目录> --q <英文key>`
-- **单表条件筛选**：`xian query --table <某表.json> --field <字段> --op eq|ne|gt|ge|lt|le|contains --value <值>`
-- **跨表关联追踪**（追踪道具 ID、奖励 ID、技能 ID 出现在哪些系统）：`xian query --link <ID> --tables-dir <导表目录> [--link-mode all|semantic]`
-  - `semantic_reference`：主键或具有明确 ID/图标/奖励/消耗语义的字段引用。
-  - `value_match`：仅发现相同数字或字符串，尚不能确定引用语义，回答时必须标为候选关联。
+## 多维配置与源码查询矩阵
 
-## 反编译器授权与数据完整性边界
+```text
+xian query --catalog <索引目录> --q "<自然语言问题或中文名称>" --json
+xian query --index <索引目录> --kind field --q <英文字段名> --json
+xian query --index <索引目录> --kind table --q <表名关键词> --json
+xian query --index <索引目录> --kind func --q <函数名关键词> --json
+xian query --table <某表.json> --field <字段> --op eq|ne|gt|ge|lt|le|contains --value <值> --json
+xian query --link <记录ID> --tables-dir <导表目录> --link-mode semantic --json
+xian search --root <导表或源码目录> --q "<关键词>" --context 2 --json
+```
 
-Lua64 和 Lua32 都要保留。仓库不附带反编译器。没有反编译器时，先运行 `xian tools decompiler` 给用户看来源、许可证和 SHA256；用户明确同意后再执行 `xian tools decompiler --install --yes`，禁止自行下载未校验 EXE 或修改技能内路径。
+- `master_index.json` 采集全表所有记录的字段并集（不会漏掉稀疏高阶记录字段），`function_index.json` 记录精确 `文件:行号`。
+- 遇到 `data_status: "runtime_generated"`（顶层 `entries=0`）的主表时，真实记录位于同目录 `*_part1..N.lua.json`，须合并全部分片读取，严禁执行不受信任的游戏 Lua 代码。
 
-不要把“没有抛出异常”等同于“所有配置内容已完整提取”。`xian lua tables` 与 `build-catalog` 区分四类状态：
+## 反编译器授权边界
 
-1. `nonempty`：静态字面量解析成功且包含非空记录。
-2. `runtime_generated`：客户端中通过运行时逻辑、`setmetatable` 或 `rerequire("..._partN")` 动态生成数据；静态导表绝不执行不受信任的游戏 Lua 代码，顶层 `entries` 为 `0`（分片数据位于对应的 `*_partN.lua.json`）。
-3. `empty`：源码本身为空表字面量 `{}`。
-4. `logic_skipped`：逻辑脚本而非配置表，导表阶段按预期跳过。
-
-查询结果要带上渠道、版本和快照，不要把正式服和证道服混在一次回答里；客户端配置不代表服务器最终结算。
+仓库不附带反编译器。未配置时先运行 `xian tools decompiler` 向用户展示仓库来源、许可证与 SHA256，获明确同意后再执行 `xian tools decompiler --install --yes`（或通过 `xian init --decompiler <路径>` 指定本地已校验副本）。

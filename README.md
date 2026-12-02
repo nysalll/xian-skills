@@ -10,12 +10,12 @@
 
 ## 1. 可以完成哪些研究任务
 
-- **客户端识别与快照管理**：支持 MuMu（12 / X / 6）、雷电（3 / 4 / 9 / 14）、夜神（32 / 64 位）、蓝叠（4 / 5 / Hyper-V 国际版与国内版）、逍遥（MEmu）、腾讯手游助手（GameLoop）、应用宝电脑版及通用标准 ADB 设备（详见 [docs/emulators.md](docs/emulators.md)），自动识别正式服（`com.leiting.xian`）与证道服（`com.leiting.m71`）当前版本，提取客户端文件并按内容寻址保存不可覆盖的历史快照，支持增量同步与快照间文件差异对比。
-- **Lua 解密、导表与配置检索**：解密本地 `Lua64` / `Lua32` AssetBundle，调用用户配置的 LuaJIT 反编译器，将配置表导出为 JSON，建立目录索引（`catalog`）与函数索引，按名称、字段条件或跨表关联 ID 查询客户端配置。
-- **版本更新与跨渠道差异报告**：对比同一渠道的两个历史快照，或横向对比正式服与证道服的配置表记录差异，生成结构化 Markdown 报告。
-- **活动配置拆解**：识别活动、礼包、商店、兑换与任务相关配置表，自动加总配置中明确写出的奖励与消耗数量，并明确区分概率、保底与服务器限购。
-- **客户端资源导出**：从本地客户端导出贴图（`.png`）、模型网格（`.obj`）、CRI 音频（`.acb` → `.wav`）及 USM 视频（`.usm` → `.ivf` / `.mp4`）。
-- **本机抓包与机制研究**：在用户确认（`--yes`）后录制本机模拟器流量，解析 `ZM`/msgpack 协议与对时后的上行消息；结合客户端 `calc` 系数估算 PVP 命中/会心/破防，或根据实战 `cap.jsonl` 反推秘境怪物会抗与受击样本。
+- **客户端双源同步与快照完整性校验**：支持 MuMu（12 / X / 6）、雷电（3 / 4 / 9 / 14）、夜神（32 / 64 位）、蓝叠（4 / 5 / Hyper-V 国际版与国内版）、逍遥（MEmu）、腾讯手游助手（GameLoop）、应用宝电脑版及通用标准 ADB 设备（详见 [docs/emulators.md](docs/emulators.md)），自动识别正式服（`com.leiting.xian`）与证道服（`com.leiting.m71`），自动合并 APK 底包（`assets/`）与外部热更目录（`files/`），按内容寻址保存不可覆盖快照并提供 `client inspect` 完整性校验。
+- **Lua 双位宽标准管线与代码探针**：通过 `xian lua build` 一键执行“`Lua64` 全量 + `Lua32` 独有分片差集补全”、增量反编译缓存、仅导 `config_lua` 配置表与全字段/行号索引；提供未反编译字节码搜索（`bc-grep`）、大文件函数切片（`extract-fn`）、带行号与内嵌换行切分的全文搜索（`search`）及跨表引用追踪（`query --link`）。
+- **版本更新与跨渠道全审计**：自动处理导出文件后缀漂移配对与 `*_partN` 分片合表对比（彻底消除分卷平移假删增），并通过 `updates logic-diff` 审计 `managers/`、`window/` 非配置 Lua 业务代码变更。
+- **结构化活动与礼包分析**：自动合并展开 `reward_part1..N` 外键与 `item` 道具名，按期次隔离统计，配对正式排期与证道 `*_no_public` 排期，区分固定必得、权重随机、自选箱与境界分段，并提供保底期望与限时触发礼包（`time_gift_pack`）拆解。
+- **清单精准定位与无覆盖资源导出**：通过 `assets locate` 解析 `assets_manifest.json` 精准定位 `.unity3d` 包，支持贴图、Sprite、网格、Prefab 层级树（`hierarchy`）、序列化树（`typetree`）、CRI 音频与 USM 视频无覆盖导出。
+- **本机抓包、科学反推与定量建模**：在用户确认（`--yes`）后录制本机模拟器流量（支持 `-C` 与 `rotate_single` 双模式自动轮转）、切分切磋战斗并提取脱敏 `combat_user` 面板（`capture battles`）；提供按怪分档与 Wilson 95% 置信上界的秘境科学反推（`research mijing`）、秘境刷怪离散模拟（`research sim-farm`）及含攻防二次曲线、12 独立技能分类乘区与神通倍率动态组装的 PVP 计算管线（`research pvp`）。
 
 ---
 
@@ -125,28 +125,28 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
 # 先只拉取 version.txt（小范围提取，需 --yes）
 .\.venv\Scripts\xian.exe client pull --channel official --include version.txt --yes
 
-# 增量同步完整客户端快照（需 --yes，旧快照不会覆盖）
+# 增量同步完整双源客户端快照（APK 底包 + 外部热更，需 --yes，旧快照不会覆盖）并校验完整性
 .\.venv\Scripts\xian.exe client sync --channel official --yes
+.\.venv\Scripts\xian.exe client inspect --channel official --snapshot latest
 
-# 解密 Lua64、安装/调用反编译器、导出配置表 JSON 并建立目录索引
-.\.venv\Scripts\xian.exe lua decode --input <Lua64目录> --output <字节码目录> --tag Lua64
+# 安装反编译器并一键执行标准双位宽构建（Lua64 + Lua32 独有差集、增量反编译、仅导 config_lua 与建全字段索引）
 .\.venv\Scripts\xian.exe tools decompiler --install --yes
-.\.venv\Scripts\xian.exe lua decompile --input <字节码目录> --output <源码目录>
-.\.venv\Scripts\xian.exe lua tables --input <源码目录> --output <导表目录>
-.\.venv\Scripts\xian.exe lua index --lua <源码目录> --tables <导表目录> --output <索引目录>
-.\.venv\Scripts\xian.exe query --build-catalog <导表目录> --output <索引目录> --channel official --version <版本号> --snapshot <快照ID>
+.\.venv\Scripts\xian.exe lua build --channel official --snapshot latest
 
-# 五类常用配置查询与跨表关联
-.\.venv\Scripts\xian.exe query --catalog <索引目录> --q "青铜丹房"
-.\.venv\Scripts\xian.exe query --index <索引目录> --kind field --q attack
-.\.venv\Scripts\xian.exe search --root <导表或源码目录> --q attack_grow_rate
+# 多维配置查询、字节码探针、函数精准切片与跨表关联
+.\.venv\Scripts\xian.exe query --catalog <索引目录> --q "本命铸宝词条对小世界和仙术生不生效？"
+.\.venv\Scripts\xian.exe query --index <索引目录> --kind field --q trigger_buff_id
+.\.venv\Scripts\xian.exe lua bc-grep --root <字节码目录> --q ashram_absorb_rate
+.\.venv\Scripts\xian.exe lua extract-fn --file <Lua源码文件> --func get_skill_desc
+.\.venv\Scripts\xian.exe search --root <导表或源码目录> --q "引魔香" --context 2
 .\.venv\Scripts\xian.exe query --table <某表.json> --field quality --op eq --value purple
-.\.venv\Scripts\xian.exe query --link 97104 --tables-dir <导表目录> --link-mode all
+.\.venv\Scripts\xian.exe query --link 97104 --tables-dir <导表目录> --link-mode semantic
 
-# 分析活动、生成跨版本或跨渠道差异报告
+# 活动外键拆解、分片合表版本对比、非配置 Lua 逻辑 diff 与图标精准定位导出
 .\.venv\Scripts\xian.exe events analyze --tables <导表目录> --output 活动分析.md
-.\.venv\Scripts\xian.exe updates records --left <正式服导表> --right <证道服导表> --relation cross-channel --output 渠道差异.md
-.\.venv\Scripts\xian.exe updates report --left <旧版本目录> --right <新版本目录> --output 更新报告.md
+.\.venv\Scripts\xian.exe updates records --left <旧版导表> --right <新版导表> --relation same-channel --output 配置差异.md
+.\.venv\Scripts\xian.exe updates logic-diff --left <旧版源码> --right <新版源码> --output 逻辑差异.md
+.\.venv\Scripts\xian.exe assets locate --q N757000 --channel official --export .\out_icons --kind texture
 ```
 
 ### 查询入口与跨表关联说明

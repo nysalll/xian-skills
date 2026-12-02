@@ -1,42 +1,41 @@
 ---
 name: xian-research
 description: >-
-  研究《一念逍遥》秘境怪物会抗、PVP 命中会心换算、神通、功法与伤害机制，严格区分客户端系数、实战样本与服务器未知结算。
-  当用户要分析战斗机制、秘境反推、神通功法或切磋数值时使用。
+  研究《一念逍遥》秘境科学反推、刷怪效率模拟、PVP 完整伤害流水线、神通倍率组装与词条生效证明，严格区分客户端模型与服务端结算。
+  当用户要分析战斗公式、词条生效范围、秘境怪物数值、神通功法或培养边际收益时使用。
 ---
 
 # xian-research
 
+动手前按问题类型阅读对应领域手册：
+- 战斗公式、12 独立乘区与神通倍率组装：[references/combat-formula-framework.md](references/combat-formula-framework.md)
+- 词条/属性生效四步证明链与边际价值折算：[references/affix-scope-verification.md](references/affix-scope-verification.md)
+- 秘境抓包科学反推口径与刷怪模拟：[references/mijing-and-simulation-guide.md](references/mijing-and-simulation-guide.md)
+
 ## CLI 调用入口
 
-不要假设当前工作目录在源码仓库或 `xian` 已加入 `PATH`，按当前 Shell 调用启动器（下文 `xian` 均指该启动器，可用 `xian research --help` 查参数）：
+不要假设当前工作目录在源码仓库或 `xian` 已加入 `PATH`，按当前 Shell 调用启动器（可用 `xian research --help` 查参数）：
 
 - **PowerShell**：`& (Join-Path $(if ($env:XIAN_HOME) { $env:XIAN_HOME } else { Join-Path $HOME ".xian-skills" }) "bin\xian.ps1") <子命令>`
 - **Windows CMD**：`"%USERPROFILE%\.xian-skills\bin\xian.cmd" <子命令>`（自定义 `XIAN_HOME` 时用 `"%XIAN_HOME%\bin\xian.cmd"`）
 - **Git Bash / POSIX sh**：`"${XIAN_HOME:-$HOME/.xian-skills}/bin/xian" <子命令>`
 
-若启动器未初始化，提示用户在仓库目录执行 `installers\windows\install.ps1`。
+## 开放式深度研究规程
 
-## 研究顺序
+1. **证据包与配置溯源**：
+   - 运行 `xian research run --question "<原问题>" --catalog <索引目录> [--lua-root <源码目录>] --json` 自动检索高相关配置表、采样记录、跨表语义引用与代码片段，生成 `evidence_bundle.json`。
+   - 回答“某词条对小世界/仙术/灵兽生不生效”时，必须走完 **`载体表 -> affix/status -> attrib (entity_group/分类) -> helper_tip + Lua 源码 (extract-fn)`** 四步闭合证明链，绝不凭中文名猜测。
+2. **PVP 伤害流水线、神通倍率组装与边际对比**：
+   ```text
+   xian research pvp --attack 8000000 --defense 5000000 --hitrate 600000 --dodge 400000 --crit 1200000 --crit-resist 800000 --my-dim 200 --op-dim 100 --dmg-bonus 140 --op-dmg-reduce 120 --tables <导表目录> --skill-id 5119 --skill-level 80 --addition-rank 2 --user-rank 17 --json
+   ```
+   - 比较两种培养方案（如“加穿甲 vs 加增伤”、“古宝升星 vs 注灵”）时，代入相同基准面板分别计算 `expected_damage_per_cast` 与单位成本边际提升率，不要用虚战评分表 `capacity_calc` 替代实战收益。
+3. **秘境抓包科学反推与刷怪离散模拟**：
+   ```text
+   xian research mijing --jsonl <cap.jsonl或目录> [--tables <导表目录>] --json
+   xian research sim-farm --monster-hp 273833445 --dps 120000000 --aoe-targets 4 --spawn-capacity 6 --respawn-interval 5 --json
+   ```
+   - `mijing` 自动按 `(秘境, 怪物名, class_id, 气血档)` 分组、仅统计 `skill_classify_type == "shentong"` 并默认剔除 `4700`/`5900`、识别 50% 暴击封顶、给出 Wilson 95% 会抗安全上界与普攻反解物攻，且自动拦截含召唤物的 PVP 切磋包并默认掩码玩家 RID。
+4. **自定义验算脚本**：复杂机制模拟统一运行 `xian research init-script --name <专题名>`，在研究目录 `outputs/` 内编写可复现脚本，严禁将个人角色面板或特定版本答案硬编码进公共技能。
 
-不要只返回同名配置就结束，按以下顺序推进：
-
-1. `xian status --json`
-2. `xian research run --question "<原问题>" --catalog <索引> --channel official`
-3. 组合五类查询定位完整配置链路与客户端函数：
-   - 中文名称：`xian query --catalog <索引> --q "<名称>" --json`
-   - 字段分布：`xian query --index <索引> --kind field --q <英文字段名> --json`
-   - 英文 key / 源码定义：`xian search --root <导表或源码目录> --q <英文key> --json`
-   - 跨表 ID 引用追踪：`xian query --link <ID> --tables-dir <导表目录> --link-mode all --json`（严格区分 `semantic_reference` 明确引用与 `value_match` 候选数值匹配）
-   - 单表条件筛选：`xian query --table <表.json> --field <字段> --op <操作符> --value <值> --json`
-   - 若目标表标记为 `data_status: "runtime_generated"`（顶层 `entries=0`），继续检索对应的 `*_partN.lua.json` 分片表或反编译 `.lua` 源码，严禁执行未受信任的游戏 Lua 代码。
-4. 有用户授权的本地 `jsonl` 时运行 `xian research mijing --jsonl <文件> --me <角色标识> --json`。
-5. 用 `xian research pvp` 做客户端公式换算，并在结论中保留 `limitation`（客户端系数不等于服务器最终结算）。
-6. 需要编写专项验算时运行 `xian research init-script --name <题目>`，脚本与结果放在研究目录的 `outputs/`，不要把单次角色面板写进仓库。
-
-```text
-xian research pvp --hitrate 500000 --dodge 400000 --crit 900000 --crit-resist 700000 --json
-xian research mijing --jsonl <cap.jsonl> --json
-```
-
-动态探测须在用户明确同意后才能运行 `xian runtime probe --yes [--pid <PID>]`（仅列出进程与模块名，不调用游戏函数）；结论按“已确认事实、有证据支持的推断、待验证假设、当前无法判断”四节输出。
+进程动态模块探测仅限在用户明确同意后运行 `xian runtime probe --yes [--pid <PID>]`；所有结论须按四级证据分层输出并保留可信度边界说明。

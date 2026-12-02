@@ -1,8 +1,8 @@
 ---
 name: xian-setup
 description: >-
-  安装与配置 xian-skills，适配 AI Agent 平台技能目录，检查 Windows、Python 虚拟环境、ADB 和主流安卓模拟器（MuMu、雷电、夜神、蓝叠、逍遥等）状态。
-  当用户要求安装、初始化、修复环境、适配客户端或询问当前电脑能研究什么时使用。
+  安装与配置 xian-skills，适配 AI Agent 平台技能目录，配置反编译器/音视频解码器与数据目录，检查 Python 虚拟环境、ADB 和主流安卓模拟器状态。
+  当用户要求安装、初始化、配置工具路径、迁移数据盘或询问当前电脑能研究什么时使用。
 ---
 
 # xian-setup
@@ -17,7 +17,7 @@ description: >-
 
 ## 安装与平台分发
 
-在用户克隆下来的 `xian-skills` 仓库目录执行（支持 `-Platform` 选择当前 AI 客户端，如 `qoder`、`trae-cn`、`zcode`、`gemini-cli`、`cursor` 等，默认 `auto`）：
+在克隆的 `xian-skills` 仓库目录执行（支持 `-Platform` 选择目标 AI 客户端，默认 `auto`）：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
@@ -28,22 +28,24 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
 .\.venv\Scripts\xian.exe platforms --detect
 ```
 
-- `install.ps1` 只创建项目虚拟环境、写入跨 Shell 启动器并按默认非侵入策略部署技能；系统 Python、ADB 和模拟器不会静默安装，也不会默认修改系统/用户 `PATH`（除非用户显式加 `-AddToPath`）。
-- 需要安装到用户级目录时加 `-User`；指定平台用 `-Platform "qoder,lingma,qwen-code"`；预览不写文件用 `xian install --dry-run`。
+- `install.ps1` 创建项目虚拟环境、写入跨 Shell 启动器并按非侵入策略部署技能（包含各技能下的 `references/` 领域手册）；不会静默安装系统 Python/ADB/模拟器，也不会默认改写系统 `PATH`。
+- 用户级安装加 `-User`；预览安装计划用 `xian install --dry-run`。
 
-## 判断
+## 数据目录规划与外部工具配置
 
-- `xian doctor --json` 看 Python、包、adb、已发现模拟器安装/实例和在线设备；`xian emulators --json` 查看本机模拟器静态发现矩阵；`xian devices --no-connect --json` 查看已连接设备关联详情。
-- 如需绑定特定模拟器品牌、自定义安装路径或固定端口，可用 `xian init --emulator-type <ID> [--emulator-path <目录>] [--emulator-instance <实例名>] [--device 127.0.0.1:<端口>]`。
-- 有多台在线设备时必须停下（退出码 `4`，不偏袒任何模拟器品牌自动挑第一台），让用户通过 `--device <序列号>` 明确指定。
-- 未安装的渠道保持可用，不要因为没有证道服而中止正式服流程；无 Root 或不支持抓包的模拟器不影响版本识别、快照提取与离线导表查询。
-- `ready` 只表示依赖在；`basic_tested` 是合成测试；`verified` 才是这台机器上的实际检查。MuMu 12 的 `real_device_verified: true` 只保留改造前的历史记录，本次重构后的发现和多实例路径没有重新实机验证。其余新增模拟器在未实机验证前均标记 `real_device_verified: false`。
-- 反编译器没装时，反编译和导表不能报成已验证。
-- 设备显示 `offline` 时停下来说明，绝不切换另一个 `adb.exe` 或执行 `adb kill-server`；显示 `unauthorized` 时提示用户在模拟器或手机弹窗中点击“允许 USB 调试”。
+1. **磁盘空间规划（重要）**：完整客户端双源快照与双位宽反编译导表约占用数 GB 空间。若系统盘（C 盘）剩余空间紧张，建议引导用户将 `data_dir` 指向空间充裕的数据盘：
+   ```text
+   xian init --data-dir D:\xian-data
+   ```
+2. **外部工具路径一键配置**（仓库不附带第三方 `.exe`）：
+   ```text
+   xian init [--adb <adb.exe>] [--decompiler <luajit-decompiler-v2.exe>] [--vgmstream <vgmstream-cli.exe>] [--ffmpeg <ffmpeg.exe>]
+   ```
+3. **LuaJIT 反编译器准备**：先运行 `xian tools decompiler` 展示开源仓库地址、MIT 许可证与固定 SHA256；获用户明确同意后执行 `xian tools decompiler --install --yes`（若网络受限，可提示用户手动校验 SHA256 后放入 `%USERPROFILE%\.xian-skills\tools\luajit-decompiler-v2\Mar_24_2024\luajit-decompiler-v2.exe` 或用 `xian init --decompiler` 指定）。
 
-## 依赖与授权边界
+## 环境诊断与安全准则
 
-用户明确同意后，在虚拟环境执行 `xian init --yes` 安装 `msgpack`、`pycryptodome` 和 `UnityPy`。
-反编译器要单独同意后用 `xian tools decompiler --install --yes`。`vgmstream`、`ffmpeg`、`tcpdump` 和 `frida-server` 不随仓库提供。
-
-检查环境、读取版本和运行单元测试都不等于同意整包同步、抓包、下载反编译器或进程探测（未经用户明确同意严禁加 `--yes`）。
+- `xian doctor --json` 查看 Python、依赖、外部工具、ADB 与模拟器连接状态；`xian devices --no-connect --json` 查看当前在线设备关联。
+- 多台设备同时在线时返回退出码 `4`（绝不偏袒任何模拟器品牌自动盲选），请用户用 `--device <序列号>` 显式指定。
+- 已有 ADB 服务运行时严禁擅自切换另一套 `adb.exe` 或执行 `adb kill-server`；无 Root 模拟器不影响客户端快照同步、离线反编译导表、活动与版本分析。
+- 用户明确同意后，方可执行 `xian init --yes` 安装 `msgpack`、`pycryptodome`、`UnityPy`；环境体检与读取版本均不得附带 `--yes`。

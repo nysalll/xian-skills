@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 _EXACT = {
     "password",
     "passwd",
@@ -15,9 +17,13 @@ _EXACT = {
     "cookie",
     "authorization",
     "auth",
-    "ticket",
+    "auth_ticket",
+    "login_ticket",
+    "session_ticket",
+    "sso_ticket",
 }
-_PARTS = ("password", "passwd", "token", "secret", "cookie", "session_key")
+_PARTS = ("password", "passwd", "token", "secret", "cookie", "session_key", "auth_ticket", "login_ticket")
+_RE_PLAYER_RID = re.compile(r"^U\d{6,}$")
 
 
 def sensitive_key(key: object) -> bool:
@@ -43,7 +49,11 @@ def redact(obj):
     return obj
 
 
-def mask_rid(text: str) -> str:
-    if not isinstance(text, str) or len(text) < 8:
+def mask_rid(text: str | None) -> str | None:
+    if text is None or not isinstance(text, str):
+        return text
+    if _RE_PLAYER_RID.match(text):
+        return text[:2] + "…" + text[-2:]
+    if len(text) < 8:
         return text
     return text[:2] + "…" + text[-2:]

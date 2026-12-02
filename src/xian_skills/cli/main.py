@@ -319,7 +319,8 @@ def cmd_client_import(args):
     from xian_skills.client.sync import import_directory
 
     cfg = _cfg(args)
-    payload = import_directory(_warehouse(cfg), args.channel, args.version, Path(args.src))
+    apk_arg = _p(args.apk) if getattr(args, "apk", "") else None
+    payload = import_directory(_warehouse(cfg), args.channel, args.version, _p(args.src), apk=apk_arg)
     _print(payload, args.json)
     return 0
 
@@ -345,6 +346,33 @@ def cmd_client_sync(args):
 def cmd_client_snapshots(args):
     cfg = _cfg(args)
     payload = {"channel": args.channel, "snapshots": _warehouse(cfg).list_snapshots(args.channel)}
+    _print(payload, args.json)
+    return 0
+
+
+def cmd_client_inspect(args):
+    from xian_skills.client.sync import inspect_snapshot_completeness
+    from xian_skills.storage.warehouse import latest_complete
+
+    cfg = _cfg(args)
+    warehouse = _warehouse(cfg)
+    snap_id = getattr(args, "snapshot", "latest") or "latest"
+    if snap_id == "latest":
+        manifest = latest_complete(warehouse, args.channel) or warehouse.latest_snapshot(args.channel)
+        if manifest is None:
+            raise XianError(f"渠道 {args.channel} 尚无任何本地快照。", code=2)
+    else:
+        manifest = warehouse.read_snapshot(args.channel, snap_id)
+    report = inspect_snapshot_completeness(manifest)
+    payload = {
+        "channel": args.channel,
+        "id": manifest.get("id"),
+        "version": manifest.get("version"),
+        "collected_at": manifest.get("collected_at"),
+        "source": manifest.get("source"),
+        "source_summary": manifest.get("source_summary"),
+        **report,
+    }
     _print(payload, args.json)
     return 0
 
@@ -389,8 +417,17 @@ def cmd_lua_decompile(args):
     from xian_skills.tools.decompiler import resolve_decompiler
 
     cfg = _cfg(args)
+    wh = _warehouse(cfg)
     decompiler = resolve_decompiler(cfg.data.get("decompiler_path") or "") or Path(cfg.data.get("decompiler_path") or "")
-    payload = decompile_tree(_p(args.input), _p(args.output), decompiler, limit=args.limit)
+    payload = decompile_tree(
+        _p(args.input),
+        _p(args.output),
+        decompiler,
+        limit=args.limit,
+        workers=getattr(args, "workers", 0) or 0,
+        match_regex=getattr(args, "match", "") or "",
+        shared_cache_dir=wh.root / "cache" / "lua_decompile",
+    )
     _print(payload, args.json)
     return 0 if payload["fail"] == 0 else 3
 
@@ -398,7 +435,15 @@ def cmd_lua_decompile(args):
 def cmd_lua_tables(args):
     from xian_skills.lua.pipeline import export_tree
 
-    payload = export_tree(_p(args.input), _p(args.output))
+    cfg = _cfg(args)
+    wh = _warehouse(cfg)
+    payload = export_tree(
+        _p(args.input),
+        _p(args.output),
+        include_non_config=bool(getattr(args, "include_non_config", False)),
+        workers=getattr(args, "workers", 0) or 0,
+        shared_cache_dir=wh.root / "cache" / "lua_tables",
+    )
     _print(payload, args.json)
     return 0 if payload["fail"] == 0 else 3
 
@@ -411,16 +456,55 @@ def cmd_lua_constants(args):
         out_path = _p(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    _print({"strings": len(payload.get("strings") or []), "output": args.output, "error": payload.get("error")}, args.json)
+    if payload.get("mode") == "directory":
+        summary = {
+            "mode": "directory",
+            "ok": payload.get("ok", 0),
+            "plain_skipped": payload.get("plain_skipped", 0),
+            "fail": payload.get("fail", 0),
+            "total_strings": payload.get("total_strings", 0),
+            "output": args.output,
+        }
+    else:
+        summary = {"strings": len(payload.get("strings") or []), "output": args.output, "error": payload.get("error")}
+    _print(summary, args.json)
     return 0
 
 
 def cmd_lua_index(args):
     from xian_skills.lua.pipeline import build_index
 
-    payload = build_index(_p(args.lua) if args.lua else None, _p(args.tables) if args.tables else None, _p(args.output))
+    payload = build_index(
+        _p(args.lua) if args.lua else None,
+        _p(args.tables) if args.tables else None,
+        _p(args.output),
+        constants_root=_p(args.constants) if getattr(args, "constants", "") else None,
+    )
     _print(payload, args.json)
     return 0
+
+
+def cmd_lua_build(args):
+    from xian_skills.lua.workspace import build_lua_workspace
+    from xian_skills.tools.decompiler import resolve_decompiler
+
+    cfg = _cfg(args)
+    wh = _warehouse(cfg)
+    decompiler = resolve_decompiler(cfg.data.get("decompiler_path") or "") or Path(cfg.data.get("decompiler_path") or "")
+    payload = build_lua_workspace(
+        warehouse=wh,
+        channel=args.channel,
+        snapshot=args.snapshot,
+        src=_p(args.src) if args.src else None,
+        apk=_p(args.apk) if args.apk else None,
+        version=args.version,
+        output=_p(args.output) if args.output else None,
+        decompiler=decompiler,
+        workers=args.workers,
+        include_constants=bool(args.with_constants),
+    )
+    _print(payload, args.json)
+    return 0 if payload.get("ok") else 3
 
 
 def cmd_query(args):
@@ -552,9 +636,34 @@ def cmd_assets(args):
 
 
 def cmd_research_mijing(args):
-    from xian_skills.research.mijing import summarize_jsonl
+    from xian_skills.research.mijing import DEFAULT_SKIP_SKILLS, format_mijing_markdown, summarize_jsonl
 
-    _print(summarize_jsonl(Path(args.jsonl), me=args.me or None), args.json)
+    cfg = _cfg(args)
+    wh = _warehouse(cfg)
+    skip_skills = set(DEFAULT_SKIP_SKILLS)
+    if getattr(args, "skip_skills", ""):
+        skip_skills = {int(x.strip()) for x in args.skip_skills.split(",") if x.strip()}
+    report = summarize_jsonl(
+        _p(args.jsonl),
+        me=args.me or None,
+        skills_source=_p(args.tables) if getattr(args, "tables", "") else None,
+        warehouse_root=wh.root,
+        channel=getattr(args, "channel", "official") or "official",
+        skip_skills=skip_skills,
+        redact_player=not bool(getattr(args, "no_redact", False)),
+        strict_scene=True,
+        min_hits=getattr(args, "min_hits", 3),
+    )
+    md = format_mijing_markdown(report)
+    if getattr(args, "output", ""):
+        out_p = _p(args.output)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        if out_p.suffix.lower() == ".json":
+            out_p.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        else:
+            out_p.write_text(md, encoding="utf-8")
+        report["output"] = str(out_p)
+    _print(report, args.json, None if args.json else md)
     return 0
 
 
@@ -620,9 +729,14 @@ def cmd_runtime(args):
 def cmd_events(args):
     from xian_skills.events.analyze import analyze, to_markdown
 
-    report = analyze(Path(args.tables), Path(args.other) if args.other else None)
+    report = analyze(
+        _p(args.tables),
+        _p(args.other) if args.other else None,
+        table_filter=getattr(args, "filter", "") or None,
+        limit=getattr(args, "limit", 0) or 0,
+    )
     if args.output:
-        out_path = Path(args.output)
+        out_path = _p(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(to_markdown(report), encoding="utf-8")
         report["output"] = args.output
@@ -926,8 +1040,9 @@ def build_parser() -> argparse.ArgumentParser:
     version.set_defaults(func=cmd_client_discover)
     imported = client_sub.add_parser("import-dir")
     imported.add_argument("--channel", required=True, choices=("official", "zhengdao"))
-    imported.add_argument("--version", required=True)
-    imported.add_argument("--src", required=True)
+    imported.add_argument("--version", default="auto", help="客户端版本号（默认 auto 自动从 version.txt 识别）")
+    imported.add_argument("--src", required=True, help="热更 files 目录、含 files+apk 的父目录或单个 .apk")
+    imported.add_argument("--apk", default="", help="可选：显式指定 base.apk 文件或含 Split APK 的目录以执行双源合并")
     imported.set_defaults(func=cmd_client_import)
     for name in ("pull", "sync"):
         sync = client_sub.add_parser(name)
@@ -939,6 +1054,10 @@ def build_parser() -> argparse.ArgumentParser:
     snaps = client_sub.add_parser("snapshots")
     snaps.add_argument("--channel", required=True, choices=("official", "zhengdao"))
     snaps.set_defaults(func=cmd_client_snapshots)
+    inspect_cmd = client_sub.add_parser("inspect", help="检查本地快照的数据源覆盖、分类数量与完整性状态")
+    inspect_cmd.add_argument("--channel", required=True, choices=("official", "zhengdao"))
+    inspect_cmd.add_argument("--snapshot", default="latest", help="快照编号，默认 latest")
+    inspect_cmd.set_defaults(func=cmd_client_inspect)
     diff = client_sub.add_parser("diff")
     diff.add_argument("--channel", required=True, choices=("official", "zhengdao"))
     diff.add_argument("--left", required=True)
@@ -950,8 +1069,18 @@ def build_parser() -> argparse.ArgumentParser:
     materialize.add_argument("--dest", required=True)
     materialize.set_defaults(func=cmd_client_materialize)
 
-    lua = sub.add_parser("lua", help="解密、反编译、导表和索引")
+    lua = sub.add_parser("lua", help="解密、反编译、导表、索引与标准一键构建")
     lua_sub = lua.add_subparsers(dest="lua_cmd", required=True)
+    lbuild = lua_sub.add_parser("build", help="从本地快照或客户端目录一键执行 Lua64+Lua32 差集解包、增量反编译、config_lua 导表与建索引")
+    lbuild.add_argument("--channel", default="official", choices=("official", "zhengdao"))
+    lbuild.add_argument("--snapshot", default="latest", help="快照编号（默认 latest）")
+    lbuild.add_argument("--src", default="", help="可选：直接指定本地客户端目录替代快照")
+    lbuild.add_argument("--apk", default="", help="可选：配合 --src 指定 base.apk 或 APK 目录")
+    lbuild.add_argument("--version", default="", help="可选：覆盖版本号标注")
+    lbuild.add_argument("--output", default="", help="可选：输出工作目录（默认写入仓库 lua/<channel>/<snapshot>/）")
+    lbuild.add_argument("--workers", type=int, default=0, help="并发线程数（默认自动）")
+    lbuild.add_argument("--with-constants", dest="with_constants", action="store_true", help="同时生成字节码常量池索引 constants_index.json")
+    lbuild.set_defaults(func=cmd_lua_build)
     decode = lua_sub.add_parser("decode")
     decode.add_argument("--input", required=True)
     decode.add_argument("--output", required=True)
@@ -963,18 +1092,23 @@ def build_parser() -> argparse.ArgumentParser:
     decompile.add_argument("--input", required=True)
     decompile.add_argument("--output", required=True)
     decompile.add_argument("--limit", type=int)
+    decompile.add_argument("--workers", type=int, default=0)
+    decompile.add_argument("--match", default="", help="按相对路径正则筛选待反编译文件")
     decompile.set_defaults(func=cmd_lua_decompile)
     tables = lua_sub.add_parser("tables")
     tables.add_argument("--input", required=True)
     tables.add_argument("--output", required=True)
+    tables.add_argument("--workers", type=int, default=0)
+    tables.add_argument("--include-non-config", dest="include_non_config", action="store_true", help="取消默认的仅导出 config_lua 限制")
     tables.set_defaults(func=cmd_lua_tables)
     constants = lua_sub.add_parser("constants")
-    constants.add_argument("--input", required=True)
+    constants.add_argument("--input", required=True, help="单个已解密字节码文件或目录")
     constants.add_argument("--output", default="")
     constants.set_defaults(func=cmd_lua_constants)
     index = lua_sub.add_parser("index")
     index.add_argument("--lua", default="")
     index.add_argument("--tables", default="")
+    index.add_argument("--constants", default="", help="可选：已解密字节码目录以生成常量索引")
     index.add_argument("--output", required=True)
     index.set_defaults(func=cmd_lua_index)
 
@@ -1042,9 +1176,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     research = sub.add_parser("research", help="机制研究")
     research_sub = research.add_subparsers(dest="research_cmd", required=True)
-    mijing = research_sub.add_parser("mijing")
-    mijing.add_argument("--jsonl", required=True)
-    mijing.add_argument("--me", default="")
+    mijing = research_sub.add_parser("mijing", help="从秘境战斗 jsonl 科学反推怪物气血档位、会抗、安全上界与普攻物攻")
+    mijing.add_argument("--jsonl", required=True, help="单场 cap.jsonl 或含 rounds/*/cap.jsonl 的会话目录")
+    mijing.add_argument("--me", default="", help="可选：显式指定玩家 RID（默认自动识别 combat_user 实体）")
+    mijing.add_argument("--tables", default="", help="可选：导表目录或 skill.lua.json 路径（默认自动使用仓库最新导表）")
+    mijing.add_argument("--channel", default="official", choices=("official", "zhengdao"))
+    mijing.add_argument("--skip-skills", dest="skip_skills", default="", help="逗号分隔的例外排除技能 ID（默认 4700,5900）")
+    mijing.add_argument("--min-hits", dest="min_hits", type=int, default=3, help="会抗点估最小样本阈值（默认 3）")
+    mijing.add_argument("--no-redact", dest="no_redact", action="store_true", help="不在输出中掩码玩家真实 RID")
+    mijing.add_argument("--output", default="", help="可选：导出 Markdown 或 JSON 报告路径")
     mijing.set_defaults(func=cmd_research_mijing)
     pvp = research_sub.add_parser("pvp")
     pvp.add_argument("--hitrate", type=float, default=0)
@@ -1094,6 +1234,8 @@ def build_parser() -> argparse.ArgumentParser:
     event_analyze = events_sub.add_parser("analyze")
     event_analyze.add_argument("--tables", required=True)
     event_analyze.add_argument("--other", default="")
+    event_analyze.add_argument("--filter", default="", help="按表名正则筛选活动表")
+    event_analyze.add_argument("--limit", type=int, default=0, help="限制返回活动表数量")
     event_analyze.add_argument("--output", default="")
     event_analyze.set_defaults(func=cmd_events)
 

@@ -128,7 +128,11 @@ def evaluate(values: dict, coefs: dict | None = None) -> dict:
     effective_crit = max(100.0, crit_damage - (values.get("op_crit_defense") or 0))
     result = {
         "evidence": "local_table" if coefs else EVIDENCE,
-        "limitation": "这是客户端配置里的换算，不是服务器最终结算。要用你自己授权采集的战斗记录核对。",
+        "model_scope": "rates_only",
+        "limitation": (
+            "这是客户端配置里的单项比率换算（命中率/会心率/破防/格挡/韧性），不是服务器最终伤害结算。"
+            "未传入攻击/防御与分类增减伤面板时，不包含攻防二次曲线（含 30% 保底）及 12 独立技能分类增减伤乘区。"
+        ),
         "hit_rate_percent": hit,
         "crit_rate_percent": crit,
         "pierce_percent": pierced,

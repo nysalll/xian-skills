@@ -24,7 +24,7 @@ def plan(question: str) -> dict:
     if any(word in text for word in ("命中", "会心", "破防", "格挡", "PVP", "pvp", "切磋", "神通")):
         tags.append("pvp")
         steps.append({"command": "xian research pvp --hitrate <数值> --dodge <数值>", "why": "用客户端系数做可复核的换算，并标明它还不是服务器结算。"})
-        steps.append({"command": "xian query --kind table --q calc", "why": "在已导出的配置里核对系数来源。"})
+        steps.append({"command": "xian query --index <索引目录> --kind table --q calc", "why": "在已导出的配置索引里核对系数来源。"})
         steps.append({"command": "xian search --root <lua目录> --q <神通名>", "why": "找客户端里能读到的计算和配置，不把查不到的部分说成服务器规则。"})
     if any(word in text for word in ("活动", "奖励", "兑换", "月活动", "消耗")):
         tags.append("events")
@@ -37,7 +37,7 @@ def plan(question: str) -> dict:
         steps.append({"command": "xian capture start --session <名字> --yes", "why": "只有在你确认之后才采集你自己的会话。"})
     if not tags:
         tags.append("explore")
-        steps.append({"command": "xian query --kind table --q <关键词>", "why": "先在配置索引里定位名词，再决定要不要新数据。"})
+        steps.append({"command": "xian query --index <索引目录> --kind table --q <关键词>", "why": "先在配置索引里定位名词，再决定要不要新数据。"})
     steps.append(
         {
             "command": "xian research init-script --name <题目>",

@@ -226,7 +226,7 @@ def build_catalog(tables: Path, dest: Path, provenance: dict) -> dict:
     names = []
     nonempty_count = runtime_count = empty_count = 0
     for path in sorted(tables.rglob("*.json")):
-        if path.name.startswith("_") or path.name in _SKIP_JSON_NAMES:
+        if path.name.startswith(".") or path.name.startswith("_") or path.name in _SKIP_JSON_NAMES:
             continue
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
@@ -234,7 +234,7 @@ def build_catalog(tables: Path, dest: Path, provenance: dict) -> dict:
             continue
         data = payload.get("data") if isinstance(payload, dict) and "data" in payload else payload
         rel = path.relative_to(tables).as_posix()
-        fields = []
+        fields_seen: dict[str, None] = {}
         if isinstance(data, dict):
             row_iter = list(data.items())
             entries = len(data)
@@ -245,17 +245,19 @@ def build_catalog(tables: Path, dest: Path, provenance: dict) -> dict:
             row_iter = []
             entries = 0
         if row_iter:
-            sample = next((value for _k, value in row_iter if isinstance(value, dict)), None)
-            if sample:
-                fields = [str(key) for key in list(sample.keys())[:40]]
             for key, row in row_iter:
                 if not isinstance(row, dict):
                     continue
+                for fk in row.keys():
+                    fks = str(fk)
+                    if fks not in fields_seen:
+                        fields_seen[fks] = None
                 rec_id = str(row.get("id", key)) if isinstance(data, list) else str(key)
                 for field in NAME_FIELDS:
                     value = row.get(field)
                     if isinstance(value, str) and value.strip():
                         names.append({"table": rel, "id": rec_id, "field": field, "value": value})
+        fields = list(fields_seen.keys())
         data_status = (payload.get("data_status") if isinstance(payload, dict) else None) or (
             "nonempty" if entries > 0 else "empty"
         )
@@ -594,7 +596,7 @@ def link_id(
             }
 
     for path in sorted(tables.rglob("*.json")):
-        if path.name.startswith("_") or path.name in _SKIP_JSON_NAMES:
+        if path.name.startswith(".") or path.name.startswith("_") or path.name in _SKIP_JSON_NAMES:
             continue
         try:
             raw_text = path.read_text(encoding="utf-8")

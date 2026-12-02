@@ -114,6 +114,21 @@ class Adb:
             result = self.run(["-s", self.serial, "shell", command], timeout=timeout)
         return result
 
+    def exec_out(self, remote_args: list[str], timeout: int = 180) -> subprocess.CompletedProcess:
+        """Run `adb exec-out` in binary mode without PTY CRLF corruption."""
+        if not self.serial:
+            raise XianError("还没有选定设备。先运行 xian client discover")
+        try:
+            return subprocess.run(
+                [self.exe, "-s", self.serial, "exec-out", *remote_args],
+                capture_output=True,
+                timeout=timeout,
+            )
+        except FileNotFoundError as exc:
+            raise EnvError(f"无法执行 adb：{self.exe}") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise XianError(f"adb exec-out 超时：{' '.join(remote_args[:4])}", code=3) from exc
+
     def pull(self, remote: str, local: Path, timeout: int = 180, allow_empty: bool = False) -> Path:
         if not self.serial:
             raise XianError("还没有选定设备")

@@ -20,14 +20,15 @@ import io
 import re
 
 TOKEN_RE = re.compile(r"""
-    (?P<ws>\s+|--[^\n]*)
-  | (?P<str>"(?:[^"\\]|\\.)*")
+    (?P<ws>\s+|--\[(=*)\[[\s\S]*?\]\2\]|--[^\n]*)
+  | (?P<lstr>\[(?P<lsep>=*)\[[\s\S]*?\](?P=lsep)\])
+  | (?P<str>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')
   | (?P<num>-?(?:0[xX][0-9a-fA-F]+|\d+\.\d*(?:[eE][-+]?\d+)?|\.\d+|\d+(?:[eE][-+]?\d+)?))
   | (?P<name>[^\W\d]\w*)
   | (?P<punct>==|~=|<=|>=|\.\.|[{}\[\]=,;().:<>+\-*/#%])
 """, re.X)
 
-ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "a": "\a", "b": "\b"}
+ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "'": "'", "\\": "\\", "a": "\a", "b": "\b"}
 
 
 def tokenize(src):
@@ -41,12 +42,20 @@ def tokenize(src):
         kind = m.lastgroup
         if kind == "ws":
             continue
+        if kind == "lstr":
+            out.append(("str", m.group()))
+            continue
         out.append((kind, m.group()))
     out.append(("eof", ""))
     return out
 
 
 def unquote(s):
+    if s.startswith("["):
+        m = re.match(r"^\[(=*)\[([\s\S]*)\]\1\]$", s)
+        if m:
+            body_l = m.group(2)
+            return body_l[1:] if body_l.startswith("\n") else body_l
     body = s[1:-1]
     out, i = [], 0
     while i < len(body):

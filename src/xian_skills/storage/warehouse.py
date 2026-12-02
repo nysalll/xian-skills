@@ -93,24 +93,44 @@ class Warehouse:
     def has_blob(self, sha: str) -> bool:
         return self.blob_path(sha).is_file()
 
-    def put_file(self, path: Path) -> str:
-        path = Path(path)
-        digest = hashlib.sha256()
+    def put_stream(self, stream) -> dict:
+        """Store a binary stream into content-addressed blobs in a single IO pass."""
+        sha_digest = hashlib.sha256()
+        md5_digest = hashlib.md5()
         tmp_dir = self.root / "cache" / "incoming"
         tmp_dir.mkdir(parents=True, exist_ok=True)
-        tmp = tmp_dir / f"{os.getpid()}-{utc_stamp()}.part"
-        with path.open("rb") as src, tmp.open("wb") as dst:
-            for chunk in iter(lambda: src.read(1 << 20), b""):
-                digest.update(chunk)
-                dst.write(chunk)
-        sha = digest.hexdigest()
-        final = self.blob_path(sha)
-        if final.is_file() and final.stat().st_size == tmp.stat().st_size:
+        tmp = tmp_dir / f"{os.getpid()}-{utc_stamp()}-{os.urandom(4).hex()}.part"
+        size = 0
+        try:
+            with tmp.open("wb") as dst:
+                while True:
+                    chunk = stream.read(1 << 20)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    sha_digest.update(chunk)
+                    md5_digest.update(chunk)
+                    dst.write(chunk)
+            sha = sha_digest.hexdigest()
+            md5 = md5_digest.hexdigest()
+            final = self.blob_path(sha)
+            if final.is_file() and final.stat().st_size == size:
+                tmp.unlink(missing_ok=True)
+                return {"sha256": sha, "md5": md5, "size": size, "blob_reused": True}
+            final.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(tmp, final)
+            return {"sha256": sha, "md5": md5, "size": size, "blob_reused": False}
+        except Exception:
             tmp.unlink(missing_ok=True)
-            return sha
-        final.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(tmp, final)
-        return sha
+            raise
+
+    def put_file_with_meta(self, path: Path) -> dict:
+        path = Path(path)
+        with path.open("rb") as src:
+            return self.put_stream(src)
+
+    def put_file(self, path: Path) -> str:
+        return self.put_file_with_meta(path)["sha256"]
 
     def materialize(self, sha: str, dest: Path) -> Path:
         src = self.blob_path(sha)
@@ -163,6 +183,7 @@ class Warehouse:
                     "collected_at": data.get("collected_at"),
                     "files": len(data.get("files") or []),
                     "source": data.get("source"),
+                    "source_summary": data.get("source_summary"),
                     "incomplete": bool(data.get("incomplete")),
                     "complete": data.get("complete") is True,
                 }
@@ -270,13 +291,14 @@ def import_tree(warehouse: Warehouse, channel: str, version: str, src: Path, sou
     files = []
     for path in sorted(p for p in src.rglob("*") if p.is_file()):
         rel = path.relative_to(src).as_posix()
-        sha = warehouse.put_file(path)
+        meta = warehouse.put_file_with_meta(path)
         files.append(
             {
                 "rel": rel,
-                "sha256": sha,
-                "size": path.stat().st_size,
-                "md5": md5_file(path),
+                "sha256": meta["sha256"],
+                "size": meta["size"],
+                "md5": meta["md5"],
+                "origin": "directory",
             }
         )
     stamp = utc_stamp()
@@ -286,10 +308,16 @@ def import_tree(warehouse: Warehouse, channel: str, version: str, src: Path, sou
         "version": version,
         "collected_at": stamp,
         "source": source or {"kind": "directory", "path": str(src)},
+        "source_summary": {
+            "mode": "single_directory",
+            "has_apk_base": False,
+            "has_hotfix": True,
+            "total_files": len(files),
+        },
         "files": files,
         "incomplete": False,
         "complete": True,
         "scope": ["*"],
     }
     warehouse.commit_snapshot(channel, snap_id, manifest)
-    return {"id": snap_id, "version": version, "files": len(files), "channel": channel}
+    return {"id": snap_id, "version": version, "files": len(files), "channel": channel, "complete": True}

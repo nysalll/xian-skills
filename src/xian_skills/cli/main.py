@@ -38,27 +38,107 @@ def _warehouse(cfg):
 
 def _adb(cfg, device: str = "", replace: bool = False):
     from xian_skills.device.adb import Adb
+    from xian_skills.device.emulators.models import normalize_adb_serial
+    from xian_skills.device.emulators.registry import resolve_emulator_filter
     from xian_skills.device.select import select_adb
 
-    report = select_adb(cfg.data.get("adb_path") or "", auto_connect=bool(cfg.data.get("auto_connect", True)), replace=replace)
+    raw_serial = device or cfg.data.get("device") or ""
+    requested_serial = normalize_adb_serial(raw_serial) if raw_serial else ""
+    emu_type = cfg.data.get("emulator_type") or "auto"
+    emu_path = cfg.data.get("emulator_path") or ""
+    emu_inst = cfg.data.get("emulator_instance") or ""
+
+    report = select_adb(
+        cfg.data.get("adb_path") or "",
+        auto_connect=bool(cfg.data.get("auto_connect", True)),
+        replace=replace,
+        emulator_type=emu_type,
+        emulator_path=emu_path,
+        emulator_instance=emu_inst,
+        target_device=requested_serial,
+    )
     exe = report.get("adb")
     if not exe:
-        raise EnvError("没有找到 adb。安装 Platform-Tools，或在配置里写 adb_path。", payload=report)
+        raise EnvError(
+            "没有找到可用的 adb。请安装 Android SDK Platform-Tools，或通过 xian init --adb <路径> 指定模拟器自带 adb.exe。",
+            payload=report,
+        )
     if report.get("adb") and not cfg.data.get("adb_path"):
         cfg.data["adb_path"] = exe
         save_config(cfg)
-    serial = device or cfg.data.get("device") or ""
+
     online = report.get("online") or []
-    if serial and serial in (report.get("offline") or []):
-        raise EnvError(report.get("diagnosis") or f"{serial} 处于 offline。", payload=report)
-    if not serial:
-        if len(online) == 1:
-            serial = online[0]
-        elif not online:
-            raise EnvError(report.get("diagnosis") or "没有在线设备。先启动模拟器，或用 --device 指定。", payload=report)
-        else:
-            raise NeedConfirm("有多台在线设备，请用 --device 指定。", payload={"devices": online})
-    return Adb(exe, serial)
+    raw_online = report.get("raw_online") or online
+    online_details = report.get("online_details") or []
+    offline = report.get("offline") or []
+    unauthorized = report.get("unauthorized") or []
+    paired_aliases = report.get("paired_aliases") or {}
+
+    if requested_serial:
+        if requested_serial in unauthorized:
+            raise EnvError(report.get("diagnosis") or f"设备 {requested_serial} 处于 unauthorized（未授权调试）。", payload=report)
+        if requested_serial in offline:
+            paired = paired_aliases.get(requested_serial)
+            if paired and paired in raw_online:
+                requested_serial = paired
+            else:
+                raise EnvError(report.get("diagnosis") or f"设备 {requested_serial} 处于 offline。", payload=report)
+        elif requested_serial not in raw_online:
+            raise EnvError(
+                report.get("diagnosis")
+                or f"指定的设备 {requested_serial} 当前未在线。请确认模拟器已启动并开启 ADB 调试。",
+                payload=report,
+            )
+        return Adb(exe, requested_serial)
+
+    # Filter online candidates if user configured emulator_type or emulator_instance
+    candidates_online = list(online_details) if online_details else [{"serial": s} for s in online]
+    allowed_types = resolve_emulator_filter(emu_type)
+    wanted_inst = emu_inst.strip().lower()
+    if allowed_types is not None:
+        candidates_online = [d for d in candidates_online if d.get("emulator_type") in allowed_types]
+    if wanted_inst:
+        candidates_online = [
+            d
+            for d in candidates_online
+            if (d.get("instance_name") or "").lower() == wanted_inst
+            or (d.get("display_name") or "").lower() == wanted_inst
+        ]
+
+    if len(candidates_online) == 1:
+        return Adb(exe, candidates_online[0]["serial"])
+
+    if not candidates_online:
+        if online and (allowed_types is not None or wanted_inst):
+            avail_desc = ", ".join(
+                f"{d.get('serial')} ({d.get('emulator_type') or 'generic'}/{d.get('instance_name') or '-'})"
+                for d in online_details
+            ) or ", ".join(online)
+            raise EnvError(
+                f"当前没有匹配配置（emulator_type={emu_type}, instance={emu_inst or '*'}）的在线设备。当前在线：{avail_desc}",
+                payload=report,
+            )
+        raise EnvError(
+            report.get("diagnosis")
+            or "没有在线设备。请先启动模拟器并在设置中开启 ADB 调试，或用 --device <序列号> 指定。",
+            payload=report,
+        )
+
+    # Multiple distinct online devices: never favor MuMu or silently pick index 0; exit code 4
+    summary_items = []
+    for item in candidates_online:
+        brand = item.get("brand") or item.get("emulator_type") or "标准 ADB 设备"
+        inst = item.get("display_name") or item.get("instance_name") or ""
+        inst_part = f" / 实例:{inst}" if inst else ""
+        summary_items.append(f"{item['serial']} [{brand}{inst_part}]")
+    serial_list = [item["serial"] for item in candidates_online]
+    raise NeedConfirm(
+        f"检测到多台在线设备（{'; '.join(summary_items)}），为避免连错实例，请用 --device <序列号> 明确指定目标设备。",
+        payload={
+            "devices": serial_list,
+            "device_details": candidates_online,
+        },
+    )
 
 
 def _clients(cfg, adb):
@@ -91,13 +171,23 @@ def cmd_doctor(args):
 
 
 def cmd_init(args):
+    from xian_skills.device.emulators.models import normalize_adb_serial
+    from xian_skills.device.emulators.registry import resolve_emulator_filter
+
     cfg = _cfg(args)
     if args.data_dir:
         cfg.data["data_dir"] = args.data_dir
     if args.adb:
         cfg.data["adb_path"] = args.adb
     if args.device:
-        cfg.data["device"] = args.device
+        cfg.data["device"] = normalize_adb_serial(args.device)
+    if getattr(args, "emulator_type", ""):
+        resolve_emulator_filter(args.emulator_type)
+        cfg.data["emulator_type"] = args.emulator_type.strip().lower()
+    if getattr(args, "emulator_path", ""):
+        cfg.data["emulator_path"] = args.emulator_path
+    if getattr(args, "emulator_instance", ""):
+        cfg.data["emulator_instance"] = args.emulator_instance.strip()
     save_config(cfg)
     _write_launcher()
     warehouse = _warehouse(cfg)
@@ -680,6 +770,79 @@ def cmd_platforms(args):
     return 0
 
 
+def cmd_emulators(args):
+    from xian_skills.device.emulators.registry import (
+        ALAS_REFERENCE_METADATA,
+        EMULATOR_SPECS,
+        discover_all_instances,
+        discover_emulators,
+        format_emulators_report,
+        resolve_emulator_filter,
+    )
+    from xian_skills.device.emulators.winreg_probe import ProbeContext
+
+    cfg = _cfg(args)
+    filter_type = args.type or cfg.data.get("emulator_type") or "auto"
+    allowed = resolve_emulator_filter(filter_type)
+    probe = ProbeContext(
+        explicit_emulator_type=filter_type,
+        explicit_emulator_path=cfg.data.get("emulator_path") or "",
+        explicit_emulator_instance=cfg.data.get("emulator_instance") or "",
+    )
+    installs = discover_emulators(probe)
+    instances = discover_all_instances(probe, installs=installs)
+    specs = [
+        spec.to_dict()
+        for spec in EMULATOR_SPECS
+        if allowed is None or spec.id in allowed
+    ]
+    payload = {
+        "configured_type": filter_type,
+        "supported_specs": specs,
+        "installs": [item.to_dict() for item in installs],
+        "instances": [item.to_dict() for item in instances],
+        "reference": ALAS_REFERENCE_METADATA,
+    }
+    _print(payload, args.json, format_emulators_report(payload))
+    return 0
+
+
+def cmd_devices(args):
+    from xian_skills.device.select import select_adb
+
+    cfg = _cfg(args)
+    auto_conn = bool(cfg.data.get("auto_connect", True)) and not getattr(args, "no_connect", False)
+    report = select_adb(
+        cfg.data.get("adb_path") or "",
+        auto_connect=auto_conn,
+        emulator_type=cfg.data.get("emulator_type") or "auto",
+        emulator_path=cfg.data.get("emulator_path") or "",
+        emulator_instance=cfg.data.get("emulator_instance") or "",
+        target_device=cfg.data.get("device") or "",
+    )
+    lines = [
+        f"当前选中 ADB：{report.get('adb') or '未找到'} (来源: {report.get('source') or '未知'})",
+    ]
+    if report.get("note"):
+        lines.append(f"说明：{report['note']}")
+    if report.get("diagnosis"):
+        lines.append(f"诊断：{report['diagnosis']}")
+    devs = report.get("devices") or []
+    if devs:
+        lines.append("已检测 ADB 设备列表：")
+        for d in devs:
+            inst_label = d.get("display_name") or d.get("instance_name") or ""
+            inst_suffix = f" / 实例={inst_label}" if inst_label else ""
+            lines.append(
+                f"  - {d['serial']} [{d['state']}] 品牌={d.get('brand') or d.get('emulator_type')}{inst_suffix} "
+                f"(关联={d.get('match_status')})"
+            )
+    else:
+        lines.append("当前没有已连接的 ADB 设备。")
+    _print(report, args.json, "\n".join(lines))
+    return 0
+
+
 def cmd_mcp_serve(args):
     from xian_skills.mcp.server import run_stdio_server
 
@@ -729,8 +892,19 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--data-dir", default="")
     init.add_argument("--adb", default="")
     init.add_argument("--device", default="")
+    init.add_argument("--emulator-type", dest="emulator_type", default="", help="模拟器类型 ID/家族（默认 auto）")
+    init.add_argument("--emulator-path", dest="emulator_path", default="", help="显式指定模拟器安装目录或主程序路径")
+    init.add_argument("--emulator-instance", dest="emulator_instance", default="", help="显式指定多开实例名称或编号")
     init.add_argument("--yes", action="store_true", help="在当前虚拟环境安装 Python 依赖")
     init.set_defaults(func=cmd_init)
+
+    emulators = sub.add_parser("emulators", help="查看支持的模拟器矩阵及本机静态发现的安装与多开实例")
+    emulators.add_argument("--type", default="", help="按模拟器类型 ID、别名或家族过滤")
+    emulators.set_defaults(func=cmd_emulators)
+
+    devices_cmd = sub.add_parser("devices", help="查看当前 ADB 选择与已连接设备的模拟器实例关联")
+    devices_cmd.add_argument("--no-connect", dest="no_connect", action="store_true", help="仅列出当前 ADB 已知设备，不执行本地配置端口自动连接")
+    devices_cmd.set_defaults(func=cmd_devices)
 
     status = sub.add_parser("status", help="汇总可用、未验证和可以提问的例子")
     status.add_argument("--no-device", action="store_true")

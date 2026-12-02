@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from xian_skills.device.adb import Adb
+from xian_skills.device.emulators.models import is_local_loopback_serial
 from xian_skills.errors import XianError
 
 _PCAP_NAME = re.compile(r"(.*\.pcap)(\d*)$")
@@ -27,12 +28,18 @@ def ensure_root(adb: Adb) -> str:
     last = ident
     for _ in range(8):
         time.sleep(1)
-        adb.connect(adb.serial)
+        if is_local_loopback_serial(adb.serial):
+            adb.connect(adb.serial)
         last = adb.identity()
         state = adb.run(["-s", adb.serial, "get-state"], timeout=15)
         if (state.stdout or "").strip() == "device" and last.get("root"):
             return last["id"]
-    raise XianError(f"adb root 之后设备仍不是 root：{last}", code=2)
+    raise XianError(
+        f"执行 adb root 后设备仍不具备 root 权限（{last}）。"
+        "请在模拟器设置中开启 Root 权限后重试；若当前模拟器不支持 Root（如 BlueStacks 5 / GameLoop / 未 Root 真机），"
+        "网络抓包不可用，但客户端版本识别、快照拉取、Lua 解密导表与配置查询功能仍可正常使用。",
+        code=2,
+    )
 
 
 def pkill_tcpdump(adb: Adb) -> None:

@@ -60,6 +60,17 @@ def shell_ok(result) -> bool:
 
 def discover_client(adb: Adb, channels: dict) -> dict:
     ident = adb.identity()
+    tcpdump_probe = adb.shell(
+        "command -v tcpdump || ls /system/xbin/tcpdump /system/bin/tcpdump /data/local/tmp/tcpdump 2>/dev/null",
+        timeout=15,
+    )
+    tcpdump_path = ""
+    for ln in (tcpdump_probe.stdout or "").splitlines():
+        cand = ln.strip()
+        if cand and "tcpdump" in cand and "not found" not in cand.lower() and "no such" not in cand.lower():
+            tcpdump_path = cand
+            break
+
     found = []
     for name, spec in channels.items():
         package = spec["package"]
@@ -97,7 +108,27 @@ def discover_client(adb: Adb, channels: dict) -> dict:
                 "access_error": access_error,
             }
         )
-    return {"device": adb.serial, "identity": ident, "clients": found}
+
+    capability_layers = {
+        "adb_connected": ident.get("code") == 0 or bool(ident.get("id")),
+        "adb_authorized": "unauthorized" not in (ident.get("error") or "").lower(),
+        "client_package_present": any(c["installed"] for c in found),
+        "client_version_readable": any(bool((c.get("version") or {}).get("current_version")) for c in found),
+        "external_data_readable": any(bool(c.get("readable")) for c in found),
+        "shell_root_now": bool(ident.get("root")),
+        "tcpdump_binary_present": bool(tcpdump_path),
+        "tcpdump_path": tcpdump_path,
+        "note": (
+            "shell_root_now 表示当前默认 shell 是否已为 uid=0；部分模拟器需在设置中开启 Root 权限并经用户授权执行 adb root 后才能用于抓包或运行时探测。"
+            "未开启 Root 不影响版本识别与客户端文件快照同步。"
+        ),
+    }
+    return {
+        "device": adb.serial,
+        "identity": ident,
+        "capability_layers": capability_layers,
+        "clients": found,
+    }
 
 
 def _safe_rel(rel: str) -> str:

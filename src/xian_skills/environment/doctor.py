@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 
 from xian_skills.device.discover import choose_adb
+from xian_skills.device.emulators.registry import discover_all_instances, discover_emulators
+from xian_skills.device.emulators.winreg_probe import ProbeContext
 from xian_skills.version import __version__
 
 
@@ -23,8 +25,8 @@ def check_python() -> dict:
     return {
         "name": "python",
         "ok": sys.version_info >= (3, 10),
-        "detail": sys.version.split()[0],
         "prefix": sys.prefix,
+        "detail": sys.version.split()[0],
         "venv": sys.prefix != getattr(sys, "base_prefix", sys.prefix),
         "fix": "从 https://www.python.org/downloads/windows/ 安装 Python 3.10 或更新版本，并勾选 Add python.exe to PATH。",
     }
@@ -85,23 +87,81 @@ def check_tools(cfg) -> list[dict]:
     return rows
 
 
-def doctor(cfg, probe_devices: bool = True) -> dict:
+def build_capability_layers(
+    installs: list[dict],
+    instances: list[dict],
+    adb_ok: bool,
+    online: list[str],
+    unauthorized: list[str],
+    probe_devices: bool,
+    modules: list[dict],
+) -> dict:
+    """Build layered capability status for multi-emulator diagnostics."""
+    frida_mod = any(m["name"] == "frida" and m["ok"] for m in modules)
+    return {
+        "brand_recognized": bool(installs)
+        or any(
+            d.get("emulator_type") not in {None, "", "generic-adb"}
+            for d in []
+        ),
+        "install_discovered": bool(installs),
+        "instance_discovered": bool(instances),
+        "adb_binary_ready": bool(adb_ok),
+        "adb_connected": bool(online) if probe_devices else None,
+        "adb_authorized": (bool(online) and not bool(unauthorized)) if probe_devices else None,
+        "frida_python_module_ready": frida_mod,
+        "offline_features_unaffected": True,
+        "note": (
+            "离线快照导入、Lua 解密、反编译、配置导表、数据查询、活动分析与版本对比不依赖在线模拟器或 Root 权限；"
+            "仅网络抓包与 Frida 动态探测依赖设备 Root / tcpdump / frida-server。"
+        ),
+    }
+
+
+def doctor(cfg, probe_devices: bool = True, ctx: ProbeContext | None = None) -> dict:
     py = check_python()
     modules = check_modules()
     tools = check_tools(cfg)
     from xian_skills.device.select import adb_source, select_adb
     from xian_skills.tools.decompiler import status as decompiler_status
 
+    emu_type = cfg.data.get("emulator_type") or "auto"
+    emu_path = cfg.data.get("emulator_path") or ""
+    emu_inst = cfg.data.get("emulator_instance") or ""
+    target_dev = cfg.data.get("device") or ""
+
     device_report = None
     if probe_devices:
         try:
-            device_report = select_adb(cfg.data.get("adb_path") or "", auto_connect=bool(cfg.data.get("auto_connect", True)))
+            device_report = select_adb(
+                cfg.data.get("adb_path") or "",
+                auto_connect=bool(cfg.data.get("auto_connect", True)),
+                emulator_type=emu_type,
+                emulator_path=emu_path,
+                emulator_instance=emu_inst,
+                target_device=target_dev,
+                ctx=ctx,
+            )
         except Exception as exc:
-            device_report = {"adb": None, "error": f"{type(exc).__name__}: {exc}", "devices": [], "online": [], "offline": []}
+            device_report = {
+                "adb": None,
+                "error": f"{type(exc).__name__}: {exc}",
+                "devices": [],
+                "online": [],
+                "offline": [],
+                "unauthorized": [],
+                "emulators": [],
+                "instances": [],
+            }
     else:
-        from xian_skills.device.discover import choose_adb
-
-        adb_path, adb_candidates = choose_adb(cfg.data.get("adb_path") or "")
+        probe = ctx or ProbeContext(
+            explicit_emulator_type=emu_type,
+            explicit_emulator_path=emu_path,
+            explicit_emulator_instance=emu_inst,
+        )
+        found_installs = discover_emulators(probe)
+        found_instances = discover_all_instances(probe, installs=found_installs)
+        adb_path, adb_candidates = choose_adb(cfg.data.get("adb_path") or "", ctx=probe)
         device_report = {
             "adb": adb_path,
             "source": adb_source(adb_path) if adb_path else "",
@@ -109,11 +169,33 @@ def doctor(cfg, probe_devices: bool = True) -> dict:
             "devices": [],
             "online": [],
             "offline": [],
+            "unauthorized": [],
+            "emulators": [item.to_dict() for item in found_installs],
+            "instances": [item.to_dict() for item in found_instances],
             "note": "",
             "diagnosis": "",
         }
+
     adb_path = (device_report or {}).get("adb")
     ready = list((device_report or {}).get("online") or [])
+    unauth = list((device_report or {}).get("unauthorized") or [])
+    emulators_list = list((device_report or {}).get("emulators") or [])
+    instances_list = list((device_report or {}).get("instances") or [])
+    layers = build_capability_layers(
+        installs=emulators_list,
+        instances=instances_list,
+        adb_ok=bool(adb_path),
+        online=ready,
+        unauthorized=unauth,
+        probe_devices=probe_devices,
+        modules=modules,
+    )
+    if any(
+        d.get("emulator_type") and d.get("emulator_type") != "generic-adb"
+        for d in ((device_report or {}).get("devices") or [])
+    ):
+        layers["brand_recognized"] = True
+
     decompiler = decompiler_status(cfg.data.get("decompiler_path") or "")
     return {
         "tool_version": __version__,
@@ -128,11 +210,20 @@ def doctor(cfg, probe_devices: bool = True) -> dict:
             "candidates": (device_report or {}).get("candidates") or [],
             "running": (device_report or {}).get("running") or [],
             "offline": (device_report or {}).get("offline") or [],
+            "unauthorized": unauth,
             "note": (device_report or {}).get("note") or "",
             "diagnosis": (device_report or {}).get("diagnosis") or "",
             "ok": bool(adb_path),
-            "fix": "安装 Android SDK Platform-Tools，或在配置里设置 adb_path。已有 adb 服务时不要再换一个 adb.exe。",
+            "fix": "安装 Android SDK Platform-Tools，或在配置里通过 xian init --adb <路径> 指定模拟器自带 adb.exe。已有 ADB 服务运行时不要再换另一套 adb.exe。",
         },
+        "emulators": {
+            "configured_type": emu_type,
+            "configured_path": emu_path,
+            "configured_instance": emu_inst,
+            "installs": emulators_list,
+            "instances": instances_list,
+        },
+        "capability_layers": layers,
         "decompiler": decompiler,
         "devices": device_report,
         "online_devices": ready,
@@ -151,13 +242,28 @@ def format_doctor(report: dict) -> str:
         lines.append(report["adb"]["note"])
     if report["adb"].get("diagnosis"):
         lines.append(report["adb"]["diagnosis"])
+
+    emu_info = report.get("emulators") or {}
+    installs = emu_info.get("installs") or []
+    instances = emu_info.get("instances") or []
+    if installs:
+        summary = ", ".join(f"{it['title']} ({it['install_dir']})" for it in installs[:4])
+        lines.append(f"已发现模拟器：{summary}（实例 {len(instances)} 个）")
+    else:
+        lines.append("已发现模拟器：未自动发现已知品牌安装目录（仍支持通用标准 ADB 设备）")
+
     devices = (report.get("devices") or {}).get("devices") or []
     if devices:
         lines.append("设备：")
         for row in devices:
-            lines.append(f"  {row['serial']}  {row['state']}  {row.get('model') or ''}")
+            brand_tag = ""
+            if row.get("emulator_type"):
+                inst_txt = f"/{row['instance_name']}" if row.get("instance_name") else ""
+                brand_tag = f"  [{row['emulator_type']}{inst_txt}]"
+            lines.append(f"  {row['serial']}  {row['state']}  {row.get('model') or ''}{brand_tag}")
     else:
         lines.append("设备：没有已连接设备")
+
     decompiler = report.get("decompiler") or {}
     if decompiler.get("verified_hash"):
         lines.append("反编译器：已核对官方 SHA256")

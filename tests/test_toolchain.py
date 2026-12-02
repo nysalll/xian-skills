@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -315,7 +316,10 @@ class CliTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 0)
         self.assertEqual(main(["capture", "start", "--session", "demo", "--json"]), 4)
         self.assertEqual(main(["runtime", "probe", "--json"]), 4)
-        self.assertEqual(main(["doctor", "--no-device", "--json"]), 0)
+        with patch("xian_skills.environment.doctor.discover_emulators", return_value=[]), patch(
+            "xian_skills.environment.doctor.discover_all_instances", return_value=[]
+        ), patch("xian_skills.environment.doctor.choose_adb", return_value=(None, [])):
+            self.assertEqual(main(["doctor", "--no-device", "--json"]), 0)
         self.assertEqual(main(["init", "--json"]), 0)
         self.assertTrue((Path(self.tmp.name) / "config.json").is_file())
 

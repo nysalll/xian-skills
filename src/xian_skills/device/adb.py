@@ -8,6 +8,11 @@ import subprocess
 from pathlib import Path
 
 from xian_skills.config.model import normalize_path_str
+from xian_skills.device.emulators.models import (
+    adb_source_kind_from_path,
+    is_local_loopback_serial,
+    normalize_adb_serial,
+)
 from xian_skills.errors import EnvError, XianError
 
 _ADB_VER_RE = re.compile(r"Android Debug Bridge version\s+([\d.]+)", re.I)
@@ -42,8 +47,7 @@ def adb_version(exe: str) -> dict:
     text = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
     ver_m = _ADB_VER_RE.search(text)
     rel_m = _ADB_REL_RE.search(text)
-    lowered = exe.lower()
-    kind = "mumu" if any(k in lowered for k in ("mumu", "nemu", "netease", "nx_")) else "sdk_or_system"
+    kind = adb_source_kind_from_path(exe)
     return {
         "path": exe,
         "protocol": ver_m.group(1) if ver_m else None,
@@ -57,7 +61,7 @@ class Adb:
         if not exe:
             raise EnvError("没有可用的 adb")
         self.exe = exe
-        self.serial = serial
+        self.serial = normalize_adb_serial(serial) if serial else ""
 
     def run(self, args: list[str], timeout: int = 60) -> subprocess.CompletedProcess:
         try:
@@ -81,16 +85,16 @@ class Adb:
         return "device offline" in detail or ("offline" in detail and "error:" in detail)
 
     def reconnect(self, serial: str = "") -> dict:
-        target = serial or self.serial
+        target = normalize_adb_serial(serial or self.serial)
         if not target:
             return {"serial": "", "reconnected": False}
-        if target.startswith(("127.0.0.1:", "localhost:")):
+        if is_local_loopback_serial(target):
             disc = self.run(["disconnect", target], timeout=15)
             conn = self.run(["connect", target], timeout=20)
             msg = ((conn.stdout or "") + (conn.stderr or "")).strip()
             return {
                 "serial": target,
-                "reconnected": "connected" in msg.lower(),
+                "reconnected": "connected" in msg.lower() and "cannot" not in msg.lower() and "failed" not in msg.lower(),
                 "disconnect": ((disc.stdout or "") + (disc.stderr or "")).strip(),
                 "connect": msg,
             }
@@ -146,21 +150,47 @@ class Adb:
         rows = []
         for line in (result.stdout or "").splitlines():
             line = line.strip()
-            if not line or line.startswith("List of"):
+            if not line or line.startswith("List of") or line.startswith("* daemon"):
                 continue
             parts = line.split()
             if len(parts) < 2:
                 continue
             serial, state = parts[0], parts[1]
             model = ""
+            product = ""
+            device_code = ""
+            transport_id = ""
             for part in parts[2:]:
                 if part.startswith("model:"):
                     model = part.split(":", 1)[1]
-            rows.append({"serial": serial, "state": state, "model": model, "raw": line})
+                elif part.startswith("product:"):
+                    product = part.split(":", 1)[1]
+                elif part.startswith("device:"):
+                    device_code = part.split(":", 1)[1]
+                elif part.startswith("transport_id:"):
+                    transport_id = part.split(":", 1)[1]
+            rows.append(
+                {
+                    "serial": serial,
+                    "state": state,
+                    "model": model,
+                    "product": product,
+                    "device": device_code,
+                    "transport_id": transport_id,
+                    "raw": line,
+                }
+            )
         return rows
 
-    def connect(self, serial: str) -> str:
-        result = self.run(["connect", serial], timeout=20)
+    def connect(self, serial: str, allow_remote: bool = False) -> str:
+        norm = normalize_adb_serial(serial)
+        if not norm:
+            return ""
+        if not allow_remote and not is_local_loopback_serial(norm):
+            raise EnvError(
+                f"出于安全限制，禁止自动连接非本机回环的网络地址：{norm}。仅允许 127.0.0.1:<端口> 本地模拟器或已通过 USB 连接的设备。"
+            )
+        result = self.run(["connect", norm], timeout=20)
         return ((result.stdout or "") + (result.stderr or "")).strip()
 
     def identity(self) -> dict:

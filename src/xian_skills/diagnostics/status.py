@@ -90,7 +90,7 @@ def gate_states(rows: list[dict], decompiler_ok: bool, has_snapshot: bool) -> li
 def examples_for(states: dict, clients: list[dict] | None = None) -> list[str]:
     clients = clients or []
     installed = [row for row in clients if row.get("installed")]
-    prompts = ["帮我检查这台电脑和 MuMu，告诉我 xian-skills 现在哪些功能验证过、哪些还不能用。"]
+    prompts = ["帮我检查这台电脑和当前安卓模拟器（如 MuMu、雷电、夜神、蓝叠等），告诉我 xian-skills 现在哪些功能验证过、哪些还不能用。"]
     if any(row.get("version") for row in installed):
         prompts.append("读取当前已安装的一念逍遥客户端版本，区分正式服和证道服。")
     else:
@@ -116,10 +116,19 @@ def build_status(doctor: dict, data_dir: Path, clients: list[dict] | None = None
         evidence = (stored.get(feature["id"]) or {}).get("evidence") or ""
         rows.append({"id": feature["id"], "title": feature["title"], "state": state, "evidence": evidence})
     states = {row["id"]: row["state"] for row in rows}
+    layers = dict(doctor.get("capability_layers") or {})
+    if clients is not None and (doctor.get("online_devices") or []):
+        layers["client_package_present"] = any(bool(c.get("installed")) for c in (clients or []))
+        layers["client_version_readable"] = any(
+            bool((c.get("version") or {}).get("current_version")) for c in (clients or [])
+        )
+        layers["external_data_readable"] = any(bool(c.get("readable")) for c in (clients or []))
     return {
         "tool_version": doctor.get("tool_version"),
         "data_dir": str(data_dir),
         "online_devices": doctor.get("online_devices") or [],
+        "emulators": doctor.get("emulators") or {},
+        "capability_layers": layers,
         "clients": clients or [],
         "features": rows,
         "examples": examples_for(states, clients),
@@ -152,7 +161,11 @@ def format_status(report: dict) -> str:
             else:
                 lines.append(f"{row['channel']} 还没有完整快照")
     devices = report.get("online_devices") or []
-    lines.append("在线设备：" + ("、".join(devices) if devices else "无"))
+    emu_installs = ((report.get("emulators") or {}).get("installs")) or []
+    if emu_installs:
+        emu_titles = "、".join(it.get("title") or it.get("emulator_type", "") for it in emu_installs[:4])
+        lines.append(f"已发现模拟器：{emu_titles}")
+    lines.append("在线设备：" + ("、".join(devices) if devices else "无（不影响已有离线快照解密、导表与查询）"))
     if report.get("clients"):
         lines.append("客户端：")
         for client in report["clients"]:

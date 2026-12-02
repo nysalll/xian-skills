@@ -121,6 +121,9 @@ def default_document() -> dict:
         "data_dir": str(home_dir() / "data"),
         "adb_path": "",
         "device": "",
+        "emulator_type": "auto",
+        "emulator_path": "",
+        "emulator_instance": "",
         "decompiler_path": "",
         "vgmstream_path": "",
         "ffmpeg_path": "",
@@ -192,9 +195,18 @@ def load_config(path: Path | None = None) -> Config:
             raise ValueError(
                 f"配置 schema={schema} 高于当前工具 schema={SCHEMA_VERSION}，请升级 xian-skills"
             )
-        for path_key in ("data_dir", "adb_path", "decompiler_path", "vgmstream_path", "ffmpeg_path"):
+        for path_key in (
+            "data_dir",
+            "adb_path",
+            "emulator_path",
+            "decompiler_path",
+            "vgmstream_path",
+            "ffmpeg_path",
+        ):
             if loaded.get(path_key):
                 loaded[path_key] = normalize_path_str(loaded[path_key])
+        if not loaded.get("emulator_type"):
+            loaded["emulator_type"] = "auto"
         channels = default_channels()
         channels.update(loaded.get("channels") or {})
         base.update(loaded)
@@ -211,9 +223,18 @@ def write_cli_wrappers(base_home: Path | None = None) -> dict:
 
 def save_config(cfg: Config) -> None:
     cfg.path.parent.mkdir(parents=True, exist_ok=True)
-    for path_key in ("data_dir", "adb_path", "decompiler_path", "vgmstream_path", "ffmpeg_path"):
+    for path_key in (
+        "data_dir",
+        "adb_path",
+        "emulator_path",
+        "decompiler_path",
+        "vgmstream_path",
+        "ffmpeg_path",
+    ):
         if cfg.data.get(path_key):
             cfg.data[path_key] = normalize_path_str(cfg.data[path_key])
+    if not cfg.data.get("emulator_type"):
+        cfg.data["emulator_type"] = "auto"
     cfg.data["schema"] = SCHEMA_VERSION
     cfg.data["tool_version"] = __version__
     text = json.dumps(cfg.data, ensure_ascii=False, indent=2) + "\n"

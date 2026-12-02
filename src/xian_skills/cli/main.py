@@ -552,10 +552,57 @@ def cmd_query(args):
     return 0
 
 
+def cmd_lua_bc_grep(args):
+    from xian_skills.lua.probes import bytecode_grep
+
+    payload = bytecode_grep(
+        _p(args.root),
+        args.q,
+        regex=bool(args.regex),
+        case_sensitive=bool(args.case_sensitive),
+        limit=args.limit,
+    )
+    _print(payload, args.json)
+    return 0
+
+
+def cmd_lua_extract_fn(args):
+    from xian_skills.lua.probes import extract_functions
+
+    names = [x.strip() for x in (args.func or "").split(",") if x.strip()] or None
+    line_range = None
+    if getattr(args, "lines", ""):
+        parts = args.lines.split(":")
+        if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
+            raise XianError("--lines 格式应为 start:end（例如 1400:1480）")
+        line_range = (int(parts[0]), int(parts[1]))
+    payload = extract_functions(_p(args.file), names=names, line_range=line_range)
+    text_out = None
+    if not args.json:
+        if payload.get("mode") == "line_range":
+            text_out = payload.get("code")
+        elif payload.get("mode") == "extract_functions":
+            blocks = [f"-- {f['name']} ({f['start_line']}:{f['end_line']})\n{f['code']}" for f in payload.get("functions") or []]
+            text_out = "\n\n".join(blocks) if blocks else f"未找到匹配函数：{args.func}"
+    if getattr(args, "output", ""):
+        out_p = _p(args.output)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(text_out or json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        payload["output"] = str(out_p)
+    _print(payload, args.json, text_out)
+    return 0
+
+
 def cmd_search(args):
     from xian_skills.query.engine import search_text
 
-    payload = search_text(_p(args.root), args.q, limit=args.limit)
+    payload = search_text(
+        _p(args.root),
+        args.q,
+        limit=args.limit,
+        regex=bool(getattr(args, "regex", False)),
+        context=getattr(args, "context", 0) or 0,
+    )
     _print(payload, args.json)
     return 0
 
@@ -624,13 +671,51 @@ def cmd_assets(args):
 
     cfg = _cfg(args)
     payload = export_path(
-        Path(args.input),
-        Path(args.output),
+        _p(args.input),
+        _p(args.output),
         kind=args.kind,
         vgmstream=cfg.data.get("vgmstream_path") or "",
         ffmpeg=cfg.data.get("ffmpeg_path") or "",
         limit=args.limit,
+        dedupe_identical=bool(getattr(args, "dedupe_identical", False)),
     )
+    _print(payload, args.json)
+    return 0
+
+
+def cmd_assets_locate(args):
+    from xian_skills.assets.export import export_path
+    from xian_skills.assets.manifest import locate_assets
+
+    cfg = _cfg(args)
+    wh = _warehouse(cfg)
+    payload = locate_assets(
+        args.q,
+        manifest_path=_p(args.manifest) if args.manifest else None,
+        bundle_dir=_p(args.bundle_dir) if args.bundle_dir else None,
+        warehouse=wh,
+        channel=args.channel,
+        snapshot=args.snapshot,
+        regex=bool(args.regex),
+        limit=args.limit,
+    )
+    if getattr(args, "export", ""):
+        out_dir = _p(args.export)
+        exported_bundles = []
+        seen_bpaths: set[str] = set()
+        for hit in payload.get("hits") or []:
+            bpath = hit.get("local_bundle_path")
+            if bpath and bpath not in seen_bpaths and Path(bpath).is_file():
+                seen_bpaths.add(bpath)
+                res = export_path(
+                    Path(bpath),
+                    out_dir,
+                    kind=args.kind,
+                    vgmstream=cfg.data.get("vgmstream_path") or "",
+                    ffmpeg=cfg.data.get("ffmpeg_path") or "",
+                )
+                exported_bundles.append({"bundle": hit.get("bundle_name"), "saved": len(res.get("saved") or []), "errors": len(res.get("errors") or [])})
+        payload["exported"] = {"output_dir": str(out_dir), "bundles_processed": len(exported_bundles), "details": exported_bundles}
     _print(payload, args.json)
     return 0
 
@@ -754,7 +839,15 @@ def cmd_updates_compare(args):
 def cmd_updates_report(args):
     from xian_skills.updates.report import report_from_tables
 
-    _print(report_from_tables(Path(args.left), Path(args.right), Path(args.output)), args.json)
+    payload = report_from_tables(
+        _p(args.left),
+        _p(args.right),
+        _p(args.output),
+        relation=getattr(args, "relation", "same-channel") or "same-channel",
+        left_lua=_p(args.left_lua) if getattr(args, "left_lua", "") else None,
+        right_lua=_p(args.right_lua) if getattr(args, "right_lua", "") else None,
+    )
+    _print(payload, args.json)
     return 0
 
 
@@ -762,20 +855,41 @@ def cmd_updates_records(args):
     from xian_skills.updates.records import diff_table_tree, to_markdown
 
     report = diff_table_tree(
-        Path(args.left),
-        Path(args.right),
+        _p(args.left),
+        _p(args.right),
         {"label": args.left_label, "version": args.left_version, "path": args.left},
         {"label": args.right_label, "version": args.right_version, "path": args.right},
         args.relation,
+        merge_shards=not bool(getattr(args, "no_merge_shards", False)),
     )
     if args.output:
-        out_path = Path(args.output)
+        out_path = _p(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(to_markdown(report), encoding="utf-8")
         json_path = out_path.with_suffix(".records.json") if out_path.suffix.lower() == ".json" else out_path.with_suffix(".json")
         json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-        report = {"out": args.output, "tables": len(report["tables"]), "relation": report["relation"], "warning": report["warning"]}
+        report = {
+            "out": args.output,
+            "tables": len(report["tables"]),
+            "summary": report.get("summary"),
+            "relation": report["relation"],
+            "warning": report["warning"],
+        }
     _print(report, args.json)
+    return 0
+
+
+def cmd_updates_logic_diff(args):
+    from xian_skills.updates.logic_diff import diff_lua_logic, format_logic_diff_markdown
+
+    report = diff_lua_logic(_p(args.left), _p(args.right))
+    md = format_logic_diff_markdown(report)
+    if getattr(args, "output", ""):
+        out_p = _p(args.output)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(md, encoding="utf-8")
+        report["output"] = str(out_p)
+    _print(report, args.json, None if args.json else md)
     return 0
 
 
@@ -793,8 +907,9 @@ def cmd_research_run(args):
 
     cfg = _cfg(args)
     history = _warehouse(cfg).list_snapshots(args.channel) if args.channel else []
-    out = Path(args.output) if args.output else _warehouse(cfg).root / "research" / "latest"
-    _print(run_question(args.question, Path(args.catalog), out, history), args.json)
+    out = _p(args.output) if args.output else _warehouse(cfg).root / "research" / "latest"
+    lua_root = _p(args.lua_root) if getattr(args, "lua_root", "") else None
+    _print(run_question(args.question, _p(args.catalog), out, history, lua_root=lua_root), args.json)
     return 0
 
 
@@ -1111,10 +1226,23 @@ def build_parser() -> argparse.ArgumentParser:
     index.add_argument("--constants", default="", help="可选：已解密字节码目录以生成常量索引")
     index.add_argument("--output", required=True)
     index.set_defaults(func=cmd_lua_index)
+    bc_grep = lua_sub.add_parser("bc-grep", help="在未反编译的已解密 LuaJIT 字节码中快速搜索字符串与常量")
+    bc_grep.add_argument("--root", required=True)
+    bc_grep.add_argument("--q", required=True)
+    bc_grep.add_argument("--regex", action="store_true")
+    bc_grep.add_argument("--case-sensitive", dest="case_sensitive", action="store_true")
+    bc_grep.add_argument("--limit", type=int, default=80)
+    bc_grep.set_defaults(func=cmd_lua_bc_grep)
+    ext_fn = lua_sub.add_parser("extract-fn", help="从大型反编译 Lua 文件按函数名或行号区间精准切片")
+    ext_fn.add_argument("--file", required=True)
+    ext_fn.add_argument("--func", default="", help="逗号分隔的函数名或方法短名；留空且未传 --lines 时列出文件内全部函数与行号")
+    ext_fn.add_argument("--lines", default="", help="可选：按行号区间切取（格式 start:end，如 1400:1480）")
+    ext_fn.add_argument("--output", default="")
+    ext_fn.set_defaults(func=cmd_lua_extract_fn)
 
     query = sub.add_parser("query", help="查询索引或一张表")
     query.add_argument("--index", default="")
-    query.add_argument("--kind", default="table", choices=("file", "table", "field", "func"))
+    query.add_argument("--kind", default="table", choices=("file", "table", "field", "func", "const"))
     query.add_argument("--q", default="")
     query.add_argument("--table", default="")
     query.add_argument("--field", default="")
@@ -1133,9 +1261,11 @@ def build_parser() -> argparse.ArgumentParser:
     query.add_argument("--snapshot", default="")
     query.set_defaults(func=cmd_query)
 
-    search = sub.add_parser("search", help="在 lua/json/文本里搜索")
+    search = sub.add_parser("search", help="在 lua/json/文本里搜索（支持行号、上下文与内嵌换行切分）")
     search.add_argument("--root", required=True)
     search.add_argument("--q", required=True)
+    search.add_argument("--regex", action="store_true")
+    search.add_argument("--context", type=int, default=0, help="匹配行前后附带上下文行数")
     search.add_argument("--limit", type=int, default=40)
     search.set_defaults(func=cmd_search)
 
@@ -1165,14 +1295,26 @@ def build_parser() -> argparse.ArgumentParser:
     stats.add_argument("--jsonl", required=True)
     stats.set_defaults(func=cmd_capture_stats)
 
-    assets = sub.add_parser("assets", help="导出图片、模型、音频和视频")
+    assets = sub.add_parser("assets", help="按清单定位并导出图片、模型、层级树、音频和视频")
     assets_sub = assets.add_subparsers(dest="assets_cmd", required=True)
-    export = assets_sub.add_parser("export")
+    export = assets_sub.add_parser("export", help="无覆盖导出贴图、Sprite、网格、Prefab 层级树、Typetree、音频和视频")
     export.add_argument("--input", required=True)
     export.add_argument("--output", required=True)
-    export.add_argument("--kind", default="all", choices=("all", "texture", "mesh", "audio", "video"))
+    export.add_argument("--kind", default="all", choices=("all", "texture", "mesh", "audio", "video", "hierarchy", "typetree"))
     export.add_argument("--limit", type=int)
+    export.add_argument("--dedupe-identical", dest="dedupe_identical", action="store_true", help="对完全同内容哈希的资源合并导出并记入 dedup_manifest.json")
     export.set_defaults(func=cmd_assets)
+    locate = assets_sub.add_parser("locate", help="通过 assets_manifest.json 按逻辑路径反查所属 .unity3d 包并可选直接导出")
+    locate.add_argument("--q", required=True, help="逻辑资源路径关键词或正则（如 N757000 或 Assets/UI/Icons/ItemNew/）")
+    locate.add_argument("--manifest", default="", help="可选：显式指定 assets_manifest.json 或客户端目录；留空则读取本地快照")
+    locate.add_argument("--bundle-dir", dest="bundle_dir", default="", help="可选：本地 Bundle 目录")
+    locate.add_argument("--channel", default="official", choices=("official", "zhengdao"))
+    locate.add_argument("--snapshot", default="latest")
+    locate.add_argument("--regex", action="store_true")
+    locate.add_argument("--limit", type=int, default=50)
+    locate.add_argument("--export", default="", help="可选：直接将命中的本地 Bundle 导出到该目录")
+    locate.add_argument("--kind", default="texture", choices=("all", "texture", "mesh", "audio", "video", "hierarchy", "typetree"))
+    locate.set_defaults(func=cmd_assets_locate)
 
     research = sub.add_parser("research", help="机制研究")
     research_sub = research.add_subparsers(dest="research_cmd", required=True)
@@ -1216,6 +1358,7 @@ def build_parser() -> argparse.ArgumentParser:
     run = research_sub.add_parser("run")
     run.add_argument("--question", required=True)
     run.add_argument("--catalog", required=True)
+    run.add_argument("--lua-root", dest="lua_root", default="", help="可选：反编译 Lua 目录以同步采集代码证据")
     run.add_argument("--channel", default="")
     run.add_argument("--output", default="")
     run.set_defaults(func=cmd_research_run)
@@ -1239,7 +1382,7 @@ def build_parser() -> argparse.ArgumentParser:
     event_analyze.add_argument("--output", default="")
     event_analyze.set_defaults(func=cmd_events)
 
-    updates = sub.add_parser("updates", help="版本对比和报告")
+    updates = sub.add_parser("updates", help="版本对比、分片合表差异、非配置 Lua 逻辑 diff 和报告")
     updates_sub = updates.add_subparsers(dest="updates_cmd", required=True)
     compare = updates_sub.add_parser("compare")
     compare.add_argument("--left", required=True)
@@ -1248,6 +1391,9 @@ def build_parser() -> argparse.ArgumentParser:
     report = updates_sub.add_parser("report")
     report.add_argument("--left", required=True)
     report.add_argument("--right", required=True)
+    report.add_argument("--left-lua", dest="left_lua", default="", help="可选：旧版反编译 Lua 目录（若传入 lua build 工作区根目录则自动识别 src/）")
+    report.add_argument("--right-lua", dest="right_lua", default="", help="可选：新版反编译 Lua 目录")
+    report.add_argument("--relation", default="same-channel", choices=("same-channel", "cross-channel"))
     report.add_argument("--output", required=True)
     report.set_defaults(func=cmd_updates_report)
     records = updates_sub.add_parser("records")
@@ -1258,8 +1404,14 @@ def build_parser() -> argparse.ArgumentParser:
     records.add_argument("--right-label", default="右侧")
     records.add_argument("--left-version", default="")
     records.add_argument("--right-version", default="")
+    records.add_argument("--no-merge-shards", dest="no_merge_shards", action="store_true", help="禁用默认的 *_partN 分片合表对比")
     records.add_argument("--output", default="")
     records.set_defaults(func=cmd_updates_records)
+    ldiff = updates_sub.add_parser("logic-diff", help="对比两套反编译非配置 Lua 业务逻辑代码差异")
+    ldiff.add_argument("--left", required=True)
+    ldiff.add_argument("--right", required=True)
+    ldiff.add_argument("--output", default="")
+    ldiff.set_defaults(func=cmd_updates_logic_diff)
     history = updates_sub.add_parser("history")
     history.add_argument("--channel", required=True, choices=("official", "zhengdao"))
     history.set_defaults(func=cmd_updates_history)

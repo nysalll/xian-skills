@@ -1,4 +1,4 @@
-"""Composable queries over indexes and exported tables."""
+"""Composable queries over indexes, exported tables, and text/code corpora."""
 
 from __future__ import annotations
 
@@ -36,8 +36,9 @@ def query_index(index_dir: Path, kind: str, text: str, limit: int = 50) -> dict:
     index_dir = normalize_path(index_dir) or Path(index_dir)
     master_path = index_dir / "master_index.json"
     func_path = index_dir / "function_index.json"
+    const_path = index_dir / "constants_index.json"
     if not master_path.is_file():
-        raise XianError(f"没有索引：{master_path}。先运行 xian lua index")
+        raise XianError(f"没有索引：{master_path}。先运行 xian lua build 或 xian lua index")
     master = _load_json(master_path)
     needle = text.lower()
     hits = []
@@ -54,9 +55,17 @@ def query_index(index_dir: Path, kind: str, text: str, limit: int = 50) -> dict:
         functions = _load_json(func_path) if func_path.is_file() else {}
         for name, locs in functions.items():
             if needle in name.lower():
-                hits.append({"name": name, "locations": locs[:8], "count": len(locs)})
+                hits.append({"name": name, "locations": locs[:12], "count": len(locs)})
+    elif kind == "const":
+        if not const_path.is_file():
+            raise XianError(f"没有常量池索引：{const_path}。构建时加 --with-constants 或运行 xian lua bc-grep")
+        cdata = _load_json(const_path)
+        for fitem in cdata.get("files") or []:
+            m_strs = [s for s in (fitem.get("strings") or []) if needle in s.lower()]
+            if m_strs:
+                hits.append({"rel": fitem["rel"], "matched_strings": m_strs[:12], "count": len(m_strs)})
     else:
-        raise XianError("kind 必须是 file、table、field 或 func")
+        raise XianError("kind 必须是 file、table、field、func 或 const")
     return {"kind": kind, "q": text, "count": len(hits), "hits": hits[:limit]}
 
 
@@ -101,28 +110,106 @@ def query_table(path: Path, field: str | None, op: str | None, value: str | None
             result["runtime_hint"] = raw_payload["runtime_hint"]
         if raw_payload.get("part_pattern"):
             result["part_pattern"] = raw_payload["part_pattern"]
+        if raw_payload.get("shard_group"):
+            result["shard_group"] = raw_payload["shard_group"]
     return result
 
 
-def search_text(root: Path, text: str, limit: int = 40) -> dict:
+def search_text(
+    root: Path,
+    text: str,
+    limit: int = 40,
+    *,
+    regex: bool = False,
+    context: int = 0,
+    split_escaped_newlines: bool = True,
+    max_size_bytes: int = 32_000_000,
+) -> dict:
+    """Search `.lua`/`.json`/`.txt`/`.md` with exact line numbers, context lines, and `\\n`-split help snippets."""
     root = normalize_path(root) or Path(root)
     if not root.exists():
         raise XianError(f"搜索目录不存在：{root}")
-    hits = []
-    rx = re.compile(re.escape(text), re.I)
-    for path in root.rglob("*"):
-        if not path.is_file():
+
+    rx = re.compile(text if regex else re.escape(text), re.I)
+    hit_files: list[str] = []
+    matches: list[dict] = []
+    skipped_oversize = 0
+
+    candidates = [root] if root.is_file() else sorted(root.rglob("*"))
+    for path in candidates:
+        if not path.is_file() or path.name.startswith("."):
             continue
         if path.suffix.lower() not in {".lua", ".json", ".txt", ".md"}:
             continue
-        if path.stat().st_size > 8_000_000:
+        try:
+            fsize = path.stat().st_size
+        except OSError:
+            continue
+        if fsize > max_size_bytes:
+            skipped_oversize += 1
             continue
         try:
             body = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        if rx.search(body):
-            hits.append(str(path))
-        if len(hits) >= limit:
+        if not rx.search(body):
+            continue
+
+        hit_files.append(str(path))
+        rel = path.name if root.is_file() else path.relative_to(root).as_posix()
+        lines = body.splitlines()
+        file_line_hits = 0
+        for idx, raw_line in enumerate(lines):
+            if not rx.search(raw_line):
+                continue
+            lineno = idx + 1
+            snippets: list[str] = []
+            if split_escaped_newlines and "\\n" in raw_line and len(raw_line) > 160:
+                for seg in raw_line.split("\\n"):
+                    if rx.search(seg):
+                        s_clean = seg.strip()
+                        snippets.append(s_clean[:320] + (" ..." if len(s_clean) > 320 else ""))
+            if not snippets:
+                # Center window around match if line is huge (like compact single-line JSON)
+                m = rx.search(raw_line)
+                if len(raw_line) > 320 and m is not None:
+                    lo = max(0, m.start() - 120)
+                    hi = min(len(raw_line), m.end() + 160)
+                    prefix = "... " if lo > 0 else ""
+                    suffix = " ..." if hi < len(raw_line) else ""
+                    snippets.append(f"{prefix}{raw_line[lo:hi].strip()}{suffix}")
+                else:
+                    snippets.append(raw_line.strip())
+
+            ctx_before = [lines[j][:200] for j in range(max(0, idx - context), idx)] if context > 0 else []
+            ctx_after = [lines[j][:200] for j in range(idx + 1, min(len(lines), idx + 1 + context))] if context > 0 else []
+
+            for snip in snippets[:3]:
+                matches.append(
+                    {
+                        "file": str(path),
+                        "rel": rel,
+                        "line": lineno,
+                        "snippet": snip,
+                        **({"context_before": ctx_before} if ctx_before else {}),
+                        **({"context_after": ctx_after} if ctx_after else {}),
+                    }
+                )
+                file_line_hits += 1
+                if file_line_hits >= 8 or len(matches) >= max(limit * 3, 60):
+                    break
+            if file_line_hits >= 8:
+                break
+
+        if len(hit_files) >= limit:
             break
-    return {"q": text, "count": len(hits), "hits": hits}
+
+    return {
+        "q": text,
+        "regex": regex,
+        "count": len(hit_files),
+        "hits": hit_files,
+        "line_matches_count": len(matches),
+        "matches": matches[: max(limit * 2, 40)],
+        "skipped_oversize": skipped_oversize,
+    }

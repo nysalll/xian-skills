@@ -11,17 +11,69 @@ from xian_skills.errors import XianError
 
 NAME_FIELDS = {"name", "title", "skill_name", "show_name"}
 TOPICS = (
-    ("神通", ("shentong", "skill")),
-    ("功法", ("gongfa", "xinfa", "inner_skill")),
+    # Longest specific compound terms first so substring replacement stays clean
+    ("限时礼包", ("time_gift_pack", "dynamic_gift_pack", "gift_pack")),
+    ("本命铸宝", ("talisman_mold", "talisman", "affix", "helper_tip")),
+    ("本命法宝", ("talisman", "talisman_mold", "affix")),
+    ("小世界", ("world", "project", "benyuan", "attrib", "helper_tip")),
+    ("引魔香", ("temple", "monster", "calc", "item", "helper_tip")),
+    ("诱妖烛", ("temple", "monster", "calc", "item")),
+    ("好感度", ("celebrity", "celebrity_levels", "celebrity_card")),
+    ("月活动", ("activity", "month", "lottery", "gift_pack")),
+    ("性价比", ("attrib", "calc")),
+    ("生不生效", ("attrib", "affix", "helper_tip")),
+    ("生效范围", ("attrib", "affix", "helper_tip")),
+    ("神通", ("shentong", "skill", "skill_addition", "skill_attenuation")),
+    ("功法", ("inner_skill", "gongfa", "xinfa")),
+    ("心法", ("inner_skill", "xinfa")),
+    ("铸宝", ("talisman_mold", "talisman", "affix")),
+    ("法宝", ("talisman", "talisman_mold", "affix")),
+    ("词条", ("affix", "attrib", "helper_tip")),
+    ("器纹", ("affix", "talisman")),
+    ("古宝", ("gubao", "gubao_levels", "gubao_upgrade", "attrib")),
+    ("升星", ("gubao_levels", "star", "levels")),
+    ("注灵", ("gubao_upgrade", "upgrade", "spirit")),
+    ("仙友", ("celebrity", "celebrity_levels", "celebrity_card")),
+    ("好感", ("celebrity", "celebrity_levels")),
+    ("道宝", ("daobao",)),
+    ("灵兽", ("pet",)),
+    ("血脉", ("pet", "blood")),
+    ("投影", ("project", "world", "benyuan", "helper_tip")),
+    ("天罚", ("project", "benyuan", "calc")),
+    ("本源", ("benyuan", "world")),
+    ("仙术", ("immortal", "xian_shu", "skill", "attrib", "helper_tip")),
+    ("仙魔", ("xianmo", "attrib", "calc")),
+    ("灵域", ("lingyu", "field_stone")),
+    ("领域", ("lingyu", "field_stone")),
+    ("玄晶", ("field_stone", "lingyu")),
+    ("秘境", ("temple", "monster", "calc")),
+    ("刷怪", ("temple", "monster", "calc")),
+    ("洞府", ("ashram", "plant", "calc")),
+    ("吐纳", ("ashram", "calc", "attrib")),
+    ("丹药", ("elixir", "item")),
+    ("炼丹", ("elixir", "item")),
+    ("装备", ("equip", "affix")),
+    ("外观", ("dress", "avatar")),
+    ("时装", ("dress", "avatar")),
+    ("成就", ("achieve",)),
+    ("天道", ("tiandao", "qualif")),
+    ("论剑", ("arena", "pk")),
+    ("宗门", ("gang", "sect")),
+    ("礼包", ("gift_pack", "time_gift_pack", "dynamic_gift_pack")),
+    ("抽奖", ("lottery", "xian_zang", "reward")),
+    ("转盘", ("lottery", "turn", "reward")),
+    ("仙藏", ("xian_zang", "xianzang", "reward")),
     ("道具", ("item",)),
     ("物品", ("item",)),
-    ("活动", ("activity", "huodong")),
+    ("活动", ("activity", "huodong", "lottery")),
     ("奖励", ("reward",)),
     ("兑换", ("exchange", "shop")),
     ("任务", ("mission", "task")),
-    ("月活动", ("activity", "month")),
-    ("灵域", ("lingyu",)),
-    ("领域", ("lingyu",)),
+    ("状态", ("status",)),
+    ("护盾", ("status", "shield")),
+    ("命中", ("calc", "attrib")),
+    ("会心", ("calc", "attrib")),
+    ("属性", ("attrib", "calc", "std_base_level")),
 )
 TOPIC_WORDS = {word for word, _tokens in TOPICS}
 
@@ -313,15 +365,57 @@ def load_catalog(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-_STOP = ("查一下", "帮我", "查询", "看看", "分析", "什么", "哪些", "一下", "配置", "的", "和", "与", "中")
+_STOP = (
+    "查一下",
+    "帮我",
+    "请问",
+    "查询",
+    "看看",
+    "分析",
+    "研究",
+    "什么",
+    "哪些",
+    "怎么算",
+    "怎么",
+    "如何",
+    "是多少",
+    "多少",
+    "哪个高",
+    "哪个好",
+    "哪个",
+    "为什么",
+    "能不能",
+    "会不会",
+    "是否",
+    "一下",
+    "系统",
+    "配置",
+    "上限",
+    "消耗",
+    "等级",
+    "小时",
+    "的",
+    "和",
+    "与",
+    "对",
+    "在",
+    "中",
+    "里",
+    "吗",
+    "呢",
+)
 
 
 def _terms(question: str) -> tuple[list[str], list[str]]:
     text = question or ""
-    tokens = []
+    tokens: list[str] = []
+    seen_toks: set[str] = set()
     for word, words in TOPICS:
         if word in text:
-            tokens.extend(words)
+            for w in words:
+                if w not in seen_toks:
+                    seen_toks.add(w)
+                    tokens.append(w)
             text = text.replace(word, " ")
     for word in _STOP:
         text = text.replace(word, " ")
@@ -335,6 +429,9 @@ def _name_match(question: str, value: str, literals: list[str]) -> bool:
     return any(len(literal) >= 2 and literal.lower() in value.lower() for literal in literals)
 
 
+_GENERIC_NEEDLES = frozenset({"level", "levels", "upgrade", "cost", "item", "skill", "reward", "value", "rate", "limit"})
+
+
 def ask(catalog: dict, question: str, limit: int = 20) -> dict:
     literals, tokens = _terms(question)
     provenance = {
@@ -342,34 +439,64 @@ def ask(catalog: dict, question: str, limit: int = 20) -> dict:
         "version": catalog.get("version"),
         "snapshot": catalog.get("snapshot"),
     }
-    name_hits = []
-    for row in catalog.get("names") or []:
+    scored_names: list[tuple[int, int, dict]] = []
+    q_text = question or ""
+    for idx, row in enumerate(catalog.get("names") or []):
         text = row.get("value") or ""
         if _name_match(question, text, literals):
-            name_hits.append({**provenance, **row})
-            if len(name_hits) >= limit:
-                break
-    table_hits = []
-    needles = [token.lower() for token in tokens + literals]
+            exact_in_q = 20 if (len(text) >= 2 and text in q_text) else 0
+            len_bonus = min(len(text), 12)
+            scored_names.append((exact_in_q + len_bonus, -idx, {**provenance, **row}))
+    scored_names.sort(key=lambda item: (-item[0], -item[1]))
+    name_hits = [item[2] for item in scored_names[:limit]]
+
+    scored_tables: list[tuple[int, str, dict]] = []
+    needles = [token.lower() for token in tokens + literals if token]
+    topic_set = {t.lower() for t in tokens if t}
     for row in catalog.get("tables") or []:
-        rel = row["rel"].lower()
+        rel = row["rel"]
+        rel_lower = rel.lower()
+        leaf_stem = rel_lower.rsplit("/", 1)[-1]
+        dot_pos = leaf_stem.find(".lua")
+        stem_base = leaf_stem[:dot_pos] if dot_pos >= 0 else leaf_stem
         fields = [field.lower() for field in row.get("fields") or []]
-        if any(needle and (needle in rel or any(needle in field for field in fields)) for needle in needles):
-            hit = {
-                **provenance,
-                "table": row["rel"],
-                "entries": row["entries"],
-                "data_status": row.get("data_status") or ("nonempty" if row.get("entries") else "empty"),
-                "fields": row["fields"],
-                "path": row["path"],
-            }
-            if row.get("part_pattern"):
-                hit["part_pattern"] = row["part_pattern"]
-            if row.get("runtime_hint"):
-                hit["runtime_hint"] = row["runtime_hint"]
-            table_hits.append(hit)
-            if len(table_hits) >= limit:
-                break
+
+        score = 0
+        for needle in needles:
+            is_generic = needle in _GENERIC_NEEDLES
+            in_topic = needle in topic_set
+            if stem_base == needle:
+                score += 140 if not is_generic else 45
+            elif stem_base.startswith(needle + "_"):
+                score += 95 if not is_generic else 25
+            elif needle in stem_base:
+                score += 55 if (in_topic and not is_generic) else 20
+            elif any(needle == field for field in fields):
+                score += 14 if not is_generic else 4
+            elif any(needle in field for field in fields):
+                score += 7 if not is_generic else 2
+
+        if score <= 0:
+            continue
+        if row.get("entries", 0) > 0:
+            score += 5
+        hit = {
+            **provenance,
+            "table": rel,
+            "entries": row["entries"],
+            "data_status": row.get("data_status") or ("nonempty" if row.get("entries") else "empty"),
+            "fields": row["fields"],
+            "path": row["path"],
+            "relevance_score": score,
+        }
+        if row.get("part_pattern"):
+            hit["part_pattern"] = row["part_pattern"]
+        if row.get("runtime_hint"):
+            hit["runtime_hint"] = row["runtime_hint"]
+        scored_tables.append((score, rel_lower, hit))
+
+    scored_tables.sort(key=lambda item: (-item[0], item[1]))
+    table_hits = [item[2] for item in scored_tables[:limit]]
     return {
         "question": question,
         "provenance": provenance,
@@ -377,7 +504,7 @@ def ask(catalog: dict, question: str, limit: int = 20) -> dict:
         "topic_tokens": tokens,
         "name_hits": name_hits,
         "table_hits": table_hits,
-        "note": "命中来自这一份目录索引。",
+        "note": "命中来自这一份目录索引（按表名精确匹配度与领域词权重排序）。",
     }
 
 

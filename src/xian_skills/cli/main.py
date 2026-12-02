@@ -188,6 +188,12 @@ def cmd_init(args):
         cfg.data["emulator_path"] = args.emulator_path
     if getattr(args, "emulator_instance", ""):
         cfg.data["emulator_instance"] = args.emulator_instance.strip()
+    if getattr(args, "decompiler", ""):
+        cfg.data["decompiler_path"] = args.decompiler
+    if getattr(args, "vgmstream", ""):
+        cfg.data["vgmstream_path"] = args.vgmstream
+    if getattr(args, "ffmpeg", ""):
+        cfg.data["ffmpeg_path"] = args.ffmpeg
     save_config(cfg)
     _write_launcher()
     warehouse = _warehouse(cfg)
@@ -666,6 +672,22 @@ def cmd_capture_stats(args):
     return 0
 
 
+def cmd_capture_battles(args):
+    from xian_skills.capture.battles import extract_combat_battles
+
+    payload = extract_combat_battles(
+        _p(args.jsonl),
+        include_raw_ids=bool(getattr(args, "no_redact", False)),
+    )
+    if getattr(args, "output", ""):
+        out_p = _p(args.output)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        payload["output"] = str(out_p)
+    _print(payload, args.json)
+    return 0
+
+
 def cmd_assets(args):
     from xian_skills.assets.export import export_path
 
@@ -766,17 +788,47 @@ def cmd_research_pvp(args):
         "op_ex": args.op_ex,
         "crit_damage": args.crit_damage,
         "op_crit_defense": args.op_crit_defense,
-        "user_rank": args.user_rank,
+        "user_rank": args.user_rank or None,
         "skill_rank": args.skill_rank,
         "as_base": args.as_base,
         "as_grow": args.as_grow,
         "skill_level": args.skill_level,
         "endurance": args.endurance,
         "layers": args.layers,
+        "attack": getattr(args, "attack", None),
+        "defense": getattr(args, "defense", None),
+        "dmg_bonus_percent": getattr(args, "dmg_bonus", 0.0),
+        "op_dmg_reduce_percent": getattr(args, "op_dmg_reduce", 0.0),
+        "classify_type": getattr(args, "classify_type", "") or None,
+        "classify_bonus_percent": getattr(args, "classify_bonus", 0.0),
+        "op_classify_reduce_percent": getattr(args, "op_classify_reduce", 0.0),
+        "final_bonus_percent": getattr(args, "final_bonus", 0.0),
+        "op_final_reduce_percent": getattr(args, "op_final_reduce", 0.0),
+        "tables_dir": _p(args.tables) if getattr(args, "tables", "") else None,
+        "skill_id": getattr(args, "skill_id", None),
+        "addition_rank": getattr(args, "addition_rank", 0),
     }
     loaded = coefs_from_table(Path(args.coefs)) if args.coefs else {"loaded": False, "coefs": {}}
     payload = evaluate(values, loaded.get("coefs") or None)
     payload["coef_file"] = loaded if args.coefs else load_coef_note(None)
+    _print(payload, args.json)
+    return 0
+
+
+def cmd_research_sim_farm(args):
+    from xian_skills.research.sim_farm import simulate_mijing_farming
+
+    payload = simulate_mijing_farming(
+        duration_seconds=args.duration,
+        monster_hp=args.monster_hp,
+        dps_per_target=args.dps,
+        aoe_targets=args.aoe_targets,
+        spawn_capacity=args.spawn_capacity,
+        respawn_interval=args.respawn_interval,
+        move_delay=args.move_delay,
+        incense_bonus_spawns=args.incense_bonus,
+        incense_hourly_cap=args.incense_cap,
+    )
     _print(payload, args.json)
     return 0
 
@@ -1124,6 +1176,9 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--emulator-type", dest="emulator_type", default="", help="模拟器类型 ID/家族（默认 auto）")
     init.add_argument("--emulator-path", dest="emulator_path", default="", help="显式指定模拟器安装目录或主程序路径")
     init.add_argument("--emulator-instance", dest="emulator_instance", default="", help="显式指定多开实例名称或编号")
+    init.add_argument("--decompiler", default="", help="显式配置外部 luajit-decompiler-v2 可执行文件路径")
+    init.add_argument("--vgmstream", default="", help="显式配置外部 vgmstream-cli 可执行文件路径")
+    init.add_argument("--ffmpeg", default="", help="显式配置外部 ffmpeg 可执行文件路径")
     init.add_argument("--yes", action="store_true", help="在当前虚拟环境安装 Python 依赖")
     init.set_defaults(func=cmd_init)
 
@@ -1294,6 +1349,11 @@ def build_parser() -> argparse.ArgumentParser:
     stats = capture_sub.add_parser("stats")
     stats.add_argument("--jsonl", required=True)
     stats.set_defaults(func=cmd_capture_stats)
+    battles = capture_sub.add_parser("battles", help="从用户授权的 cap.jsonl 切分切磋/战斗场次并提取默认脱敏属性面板")
+    battles.add_argument("--jsonl", required=True)
+    battles.add_argument("--no-redact", dest="no_redact", action="store_true", help="不在输出中掩码实体 RID")
+    battles.add_argument("--output", default="")
+    battles.set_defaults(func=cmd_capture_battles)
 
     assets = sub.add_parser("assets", help="按清单定位并导出图片、模型、层级树、音频和视频")
     assets_sub = assets.add_subparsers(dest="assets_cmd", required=True)
@@ -1346,8 +1406,31 @@ def build_parser() -> argparse.ArgumentParser:
     pvp.add_argument("--skill-level", dest="skill_level", type=int, default=1)
     pvp.add_argument("--endurance", type=float, default=0)
     pvp.add_argument("--layers", type=int, default=1)
+    pvp.add_argument("--attack", type=float, default=None, help="可选：攻击面板（与 --defense 同时传入时启用完整期望伤害流水线）")
+    pvp.add_argument("--defense", type=float, default=None, help="可选：对手防御面板")
+    pvp.add_argument("--dmg-bonus", dest="dmg_bonus", type=float, default=0.0, help="通用物理/法术增伤百分比")
+    pvp.add_argument("--op-dmg-reduce", dest="op_dmg_reduce", type=float, default=0.0, help="对手通用物理/法术减伤百分比")
+    pvp.add_argument("--classify-type", dest="classify_type", default="", help="独立技能分类乘区类型（如 shentong/fabao/benyuan/xianshu）")
+    pvp.add_argument("--classify-bonus", dest="classify_bonus", type=float, default=0.0, help="对应分类技能增伤百分比")
+    pvp.add_argument("--op-classify-reduce", dest="op_classify_reduce", type=float, default=0.0, help="对手对应分类技能减伤百分比")
+    pvp.add_argument("--final-bonus", dest="final_bonus", type=float, default=0.0, help="最终增伤百分比")
+    pvp.add_argument("--op-final-reduce", dest="op_final_reduce", type=float, default=0.0, help="对手最终减伤百分比")
+    pvp.add_argument("--tables", default="", help="可选：本地导表目录（配合 --skill-id 动态组装技能倍率与跨境界衰减）")
+    pvp.add_argument("--skill-id", dest="skill_id", type=int, default=None, help="可选：指定技能 ID 动态计算倍率")
+    pvp.add_argument("--addition-rank", dest="addition_rank", type=int, default=0, help="可选：神通研习/修习阶数")
     pvp.add_argument("--coefs", default="")
     pvp.set_defaults(func=cmd_research_pvp)
+    sim_farm = research_sub.add_parser("sim-farm", help="通用参数化秘境刷怪离散模拟器（计算每小时击杀吞吐与合格 DPS 阈值）")
+    sim_farm.add_argument("--monster-hp", dest="monster_hp", type=float, required=True)
+    sim_farm.add_argument("--dps", type=float, required=True, help="对单目标等效每秒伤害")
+    sim_farm.add_argument("--aoe-targets", dest="aoe_targets", type=int, default=4)
+    sim_farm.add_argument("--spawn-capacity", dest="spawn_capacity", type=int, default=6)
+    sim_farm.add_argument("--respawn-interval", dest="respawn_interval", type=float, default=5.0)
+    sim_farm.add_argument("--move-delay", dest="move_delay", type=float, default=0.8)
+    sim_farm.add_argument("--incense-bonus", dest="incense_bonus", type=int, default=0)
+    sim_farm.add_argument("--incense-cap", dest="incense_cap", type=int, default=0)
+    sim_farm.add_argument("--duration", type=float, default=3600.0)
+    sim_farm.set_defaults(func=cmd_research_sim_farm)
     analyze = research_sub.add_parser("analyze")
     analyze.add_argument("--question", required=True)
     analyze.set_defaults(func=cmd_research_plan)

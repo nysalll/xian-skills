@@ -157,12 +157,12 @@ def load_skill_classify_map(skills_source: Path | None) -> tuple[dict[int, str],
         for k, row in items:
             if not isinstance(row, dict):
                 continue
-            raw_id = row.get("class_id", row.get("id", k))
+            raw_id = row.get("skill_id", row.get("class_id", row.get("id", k)))
             try:
                 sid = int(raw_id)
             except (TypeError, ValueError):
                 continue
-            cls_val = str(row.get("classify") or "").strip()
+            cls_val = str(row.get("skill_classify_type") or row.get("classify") or "").strip()
             classify_map[sid] = cls_val
 
     if classify_map:

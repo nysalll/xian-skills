@@ -106,6 +106,26 @@ class Session:
         self.parsed = set()
         self.cap_proc = None
         self.rotate_ok = True
+        self._single_seq = 1
+        self._last_single_rotate = 0.0
+
+    def rotate_single(self, min_interval_sec: float = 45.0) -> bool:
+        """Fallback rotation when device `tcpdump` lacks `-C`: periodically stop, rename `.pcap` -> `.pcap<N>`, and restart."""
+        now = time.time()
+        if now - self._last_single_rotate < min_interval_sec:
+            return False
+        self._last_single_rotate = now
+        pkill_tcpdump(self.adb)
+        if self.cap_proc and self.cap_proc.poll() is None:
+            self.cap_proc.terminate()
+        time.sleep(0.5)
+        seq = self._single_seq
+        self._single_seq += 1
+        src_remote = f"{self.prefix}.pcap"
+        dst_remote = f"{self.prefix}.pcap{seq}"
+        self.adb.shell(f"if [ -s {src_remote} ]; then mv {src_remote} {dst_remote}; fi", timeout=15)
+        self.cap_proc, _ = start_tcpdump(self.adb, self.prefix, self.rotate_mb, force_single=True)
+        return True
 
     def acquire_lock(self) -> None:
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -186,11 +206,14 @@ class Session:
         try:
             ensure_root(self.adb)
             self.cap_proc, self.rotate_ok = start_tcpdump(self.adb, self.prefix, self.rotate_mb)
+            self._last_single_rotate = time.time()
             deadline = time.time() + minutes * 60 if minutes and minutes > 0 else None
             while True:
                 if self.stop_path.exists() or (deadline and time.time() >= deadline):
                     break
                 if self.rotate_ok:
+                    self.harvest(include_current=False)
+                elif self.rotate_single():
                     self.harvest(include_current=False)
                 time.sleep(self.poll)
         finally:

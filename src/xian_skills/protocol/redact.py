@@ -23,7 +23,7 @@ _EXACT = {
     "sso_ticket",
 }
 _PARTS = ("password", "passwd", "token", "secret", "cookie", "session_key", "auth_ticket", "login_ticket")
-_RE_PLAYER_RID = re.compile(r"^U\d{6,}$")
+_RE_PLAYER_RID = re.compile(r"^(?:U[0-9A-Fa-f]{6,}|[A-Za-z0-9_]+_(?:player_pk|oppo)\d*)$")
 
 
 def sensitive_key(key: object) -> bool:
@@ -57,3 +57,15 @@ def mask_rid(text: str | None) -> str | None:
     if len(text) < 8:
         return text
     return text[:2] + "…" + text[-2:]
+
+
+def mask_player_rid(text: str | None) -> str | None:
+    """Strictly replace player / PVP-mirror RIDs with `<REDACTED_RID#hash4>` while keeping short monster slot tags."""
+    if text is None or not isinstance(text, str):
+        return text
+    if _RE_PLAYER_RID.match(text) or len(text) >= 8:
+        import hashlib
+
+        h4 = hashlib.sha256(text.encode("utf-8")).hexdigest()[:4]
+        return f"<REDACTED_RID#{h4}>"
+    return text

@@ -29,7 +29,8 @@ xian capture parse --pcap <文件.pcap> --output <out.jsonl> --profile full
 xian capture stats --jsonl <out.jsonl> --json
 ```
 
-- 没有 `--yes` 时 `capture start` 返回退出码 `4`，严禁通过其他方式绕过确认。
+- 没有 `--yes` 时 `capture start` 返回退出码 `4`，严禁通过其他方式绕过确认；多设备同时在线时需用 `--device <序列号>` 明确指定。
+- 部分安卓模拟器（如 BlueStacks 5、腾讯手游助手 GameLoop、应用宝电脑版或未在设置中开启 Root 的雷电/夜神实例）不支持 `adb root` 或缺少 `tcpdump`，此时在线抓包不可用，但离线解析已有 `pcap` / `jsonl`（`capture parse`、`capture stats`）及配置表分析完全不受影响。
 - 同一时间只录一场，不要按端口过滤。
 - 口令、token、cookie、session 字段会自动脱敏为 `[redacted]`；上行解不出时保留加密计数，不要编造消息内容。
 - 原始 `pcap` 与 `jsonl` 留在本地数据目录，不要提交进 Git 或外发。

@@ -8,13 +8,15 @@
 | 1 | 参数或输入不成立 |
 | 2 | 缺环境或依赖 |
 | 3 | 执行失败，已有快照保持不变 |
-| 4 | 需要 `--yes` |
+| 4 | 需要 `--yes` 明确授权，或存在多台在线设备需用 `--device` 指定 |
 
-## 环境、多平台安装与本地 MCP
+## 环境、模拟器发现、多平台安装与本地 MCP
 
 ```text
 xian doctor [--no-device]
-xian init [--data-dir DIR] [--adb PATH] [--device SERIAL] [--yes]
+xian init [--data-dir DIR] [--adb PATH] [--device SERIAL] [--emulator-type ID|auto] [--emulator-path DIR] [--emulator-instance NAME] [--yes]
+xian emulators [--type ID|FAMILY]
+xian devices [--no-connect]
 xian status [--no-device] [--device SERIAL]
 xian verify [--device-check] [--device SERIAL]
 xian tools decompiler [--install --yes]
@@ -25,7 +27,8 @@ xian mcp-serve
 xian mcp-config [--target-config FILE] [--write]
 ```
 
-- `init` 会写入 `config.json`、初始化数据仓库结构，并在 `XIAN_HOME`（默认 `%USERPROFILE%\.xian-skills\`）下生成 UTF-8 安全的跨 Shell 启动器（`bin\xian.ps1`、`bin\xian.cmd`、`bin/xian` 与 `launcher.json`）。`init --yes` 只在已经激活的虚拟环境里安装 `msgpack`、`pycryptodome` 和 `UnityPy`。
+- `init` 会写入 `config.json`（支持保存 `emulator_type`、`emulator_path`、`emulator_instance`、`adb_path`、`device` 等）、初始化数据仓库结构，并在 `XIAN_HOME`（默认 `%USERPROFILE%\.xian-skills\`）下生成 UTF-8 安全的跨 Shell 启动器（`bin\xian.ps1`、`bin\xian.cmd`、`bin/xian` 与 `launcher.json`）。`init --yes` 只在已经激活的虚拟环境里安装 `msgpack`、`pycryptodome` 和 `UnityPy`。
+- `emulators` 静态只读列出支持的 18 类模拟器/设备矩阵及本机已发现的模拟器安装与多开实例端口状态（区分 `confirmed` 与 `candidate`），不启动任何 ADB 服务；`devices` 展示当前选中的 ADB 及在线设备关联到的模拟器品牌与实例名。
 - `install` 默认采用 `--platform auto` 非侵入策略（仅向本机已检测到的客户端或共享 `.agents/skills/` 写入）；传入 `--platform all` 时向全部 18 个注册平台分发目录或生成上传 ZIP 包；`--dry-run` 仅输出完整安装与物理去重预览，不写入任何文件。
 - `platforms --detect` 在不修改任何目录的前提下探测本机已安装的 AI Agent 客户端（自动区分真实客户端证据与 `residual-skills-only` 历史残留）。
 - `mcp-serve` 启动基于标准库 stdio 的安全只读 MCP 服务（不接触 ADB、不读 `captures/`、拒绝 `--yes` 写操作）；`mcp-config` 默认只读预览 Claude Desktop 配置合并片段（检测 MSIX 重定向路径），加 `--write` 时先备份原文件再幂等合并 `mcpServers["xian-skills"]`。

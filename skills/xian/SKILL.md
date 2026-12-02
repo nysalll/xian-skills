@@ -2,7 +2,7 @@
 name: xian
 description: >-
   研究《一念逍遥》的总入口技能。当用户要安装或使用 xian-skills，或提到一念逍遥、正式服、证道服、
-  MuMu、配置表、Lua、抓包、秘境、神通、功法、活动或版本更新时使用，负责路由专项流程并按四级证据输出结论。
+  安卓模拟器（MuMu/雷电/夜神/蓝叠/逍遥等）、配置表、Lua、抓包、秘境、神通、功法、活动或版本更新时使用，负责路由专项流程并按四级证据输出结论。
 ---
 
 # xian
@@ -21,7 +21,7 @@ description: >-
 
 ## 授权
 
-“检查环境”“看看能不能用”“验证功能”“识别客户端”“读取版本”都不是授权。这些用 `doctor`、`status`、`client discover`、`client version`，不要加 `--yes`。
+“检查环境”“看看能不能用”“验证功能”“查看模拟器”“识别客户端”“读取版本”都不是授权。这些用 `doctor`、`emulators`、`devices`、`status`、`client discover`、`client version`，不要加 `--yes`。
 
 只有用户明确同意复制客户端文件、下载反编译器、抓包、开启 `adb root`、探测进程或清理缓存之后，才能加 `--yes`（未加时退出码为 `4`）。同意前要说明范围、影响和保存位置（默认位于 `%USERPROFILE%\.xian-skills\data` 或 `$XIAN_DATA`）。
 

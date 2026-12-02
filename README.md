@@ -2,7 +2,7 @@
 
 面向《一念逍遥》玩家的本机游戏数据研究工具与跨平台 AI Agent 技能集（当前版本：`0.1.2` / `v0.1.2-alpha`）。
 
-`xian-skills` 在玩家自己的 Windows 电脑上运行：连接本机 MuMu 模拟器、识别自己安装的正式服或证道服客户端、提取与增量管理快照、解密并导出配置表、检索道具与神通数值、对比版本差异、拆解活动奖励与消耗、导出贴图/模型/音频/视频，并在用户授权后录制本机会话流量辅助秘境与切磋机制研究。
+`xian-skills` 在玩家自己的 Windows 电脑上运行：连接本机主流安卓模拟器（如 MuMu 12、雷电、夜神、蓝叠、逍遥、腾讯手游助手/应用宝电脑版）或标准 ADB 设备，识别自己安装的正式服或证道服客户端、提取与增量管理快照、解密并导出配置表、检索道具与神通数值、对比版本差异、拆解活动奖励与消耗、导出贴图/模型/音频/视频，并在用户授权后录制本机会话流量辅助秘境与切磋机制研究。
 
 本仓库不包含游戏客户端、账号凭据、会话抓包或未授权的第三方二进制工具，`xian` 工具链本身也不会向任何外部服务器上传玩家数据。
 
@@ -10,7 +10,7 @@
 
 ## 1. 可以完成哪些研究任务
 
-- **客户端识别与快照管理**：自动发现 MuMu 12 的 ADB 端口，识别正式服（`com.leiting.xian`）与证道服（`com.leiting.m71`）当前版本，提取客户端文件并按内容寻址保存不可覆盖的历史快照，支持增量同步与快照间文件差异对比。
+- **客户端识别与快照管理**：支持 MuMu（12 / X / 6）、雷电（3 / 4 / 9 / 14）、夜神（32 / 64 位）、蓝叠（4 / 5 / Hyper-V 国际版与国内版）、逍遥（MEmu）、腾讯手游助手（GameLoop）、应用宝电脑版及通用标准 ADB 设备（详见 [docs/emulators.md](docs/emulators.md)），自动识别正式服（`com.leiting.xian`）与证道服（`com.leiting.m71`）当前版本，提取客户端文件并按内容寻址保存不可覆盖的历史快照，支持增量同步与快照间文件差异对比。
 - **Lua 解密、导表与配置检索**：解密本地 `Lua64` / `Lua32` AssetBundle，调用用户配置的 LuaJIT 反编译器，将配置表导出为 JSON，建立目录索引（`catalog`）与函数索引，按名称、字段条件或跨表关联 ID 查询客户端配置。
 - **版本更新与跨渠道差异报告**：对比同一渠道的两个历史快照，或横向对比正式服与证道服的配置表记录差异，生成结构化 Markdown 报告。
 - **活动配置拆解**：识别活动、礼包、商店、兑换与任务相关配置表，自动加总配置中明确写出的奖励与消耗数量，并明确区分概率、保底与服务器限购。
@@ -44,7 +44,7 @@
 你可以直接把下面这段话复制给你的任意本地 AI Agent（如 Qoder、TRAE、通义灵码、CodeBuddy、WorkBuddy、ZCode、Cursor、Claude Code、Codex、Gemini CLI、Antigravity、Kimi Code、Kiro 等）：
 
 ```text
-请帮我在当前 Windows 电脑上从 https://github.com/nysalll/xian-skills.git 克隆 xian-skills 仓库，先阅读 README.md、docs/platforms.md 和 docs/privacy.md，识别你当前所在的 AI 客户端平台 ID（可通过运行 xian platforms --detect 对照确认），然后运行 installers\windows\install.ps1 -Platform <当前平台ID> 完成虚拟环境、固定启动器与对应平台技能初始化（不要修改我的系统 PATH，未要求全局安装时不要加 -User），接着依次执行 xian doctor、xian init、xian verify 和 xian status，最后用通俗的话告诉我当前电脑、MuMu 模拟器、正式服/证道服客户端以及各项研究功能的状态。检查环境、读取版本和运行测试不算授权同意；未经我明确同意，不要执行任何带 --yes 的整包同步、下载反编译器、抓包或进程探测。
+请帮我在当前 Windows 电脑上从 https://github.com/nysalll/xian-skills.git 克隆 xian-skills 仓库，先阅读 README.md、docs/platforms.md、docs/emulators.md 和 docs/privacy.md，识别你当前所在的 AI 客户端平台 ID（可通过运行 xian platforms --detect 对照确认），然后运行 installers\windows\install.ps1 -Platform <当前平台ID> 完成虚拟环境、固定启动器与对应平台技能初始化（不要修改我的系统 PATH，未要求全局安装时不要加 -User），接着依次执行 xian doctor、xian emulators、xian init、xian verify 和 xian status，最后用通俗的话告诉我当前电脑、安卓模拟器、正式服/证道服客户端以及各项研究功能的状态。检查环境、读取版本和运行测试不算授权同意；未经我明确同意，不要执行任何带 --yes 的整包同步、下载反编译器、抓包或进程探测。
 ```
 
 ### 给 Agent 的标准安装顺序
@@ -88,7 +88,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -User 
 ### 推荐环境
 
 - **操作系统**：Windows 10 / Windows 11（64 位，完整支持中文用户名与含空格目录）
-- **模拟器**：MuMu 模拟器 12（建议从官方渠道安装《一念逍遥》正式服或证道服，登录并完成热更新；只装正式服完全不影响使用）
+- **安卓模拟器 / ADB 设备**：历史真机验证基准为 **MuMu 模拟器 12**；同时已在代码层与合成测试中适配 **雷电模拟器（3/4/9/14）**、**夜神模拟器（32/64 位）**、**蓝叠模拟器（4/5/Hyper-V 国际版与国内版）**、**逍遥模拟器（MEmu）**、**腾讯手游助手（GameLoop）**、**应用宝电脑版（5.10.56+）**、**Android Studio AVD** 及**通用标准 ADB 设备**（支持矩阵与各模拟器开启 ADB 说明见 [docs/emulators.md](docs/emulators.md)；从官方渠道安装《一念逍遥》正式服或证道服并完成热更新，只装正式服完全不影响使用）
 - **Python**：Python 3.10 或更高版本（官方安装包：`https://www.python.org/downloads/windows/`，安装时勾选 `Add python.exe to PATH`）
 
 ### 检查 ADB、平台检测与客户端状态
@@ -97,11 +97,13 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -User 
 # 1. 创建虚拟环境、安装依赖（msgpack、pycryptodome、UnityPy）并生成跨 Shell 启动器
 powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
 
-# 2. 查看本机已检测到的 AI Agent 平台及对应目录规范
+# 2. 查看本机已检测到的 AI Agent 平台及模拟器安装/多开实例
 .\.venv\Scripts\xian.exe platforms --detect
+.\.venv\Scripts\xian.exe emulators
 
-# 3. 检查 Python、依赖包、ADB 与在线模拟器端口（自动扫描 MuMu 配置，不死绑 7555）
+# 3. 检查 Python、依赖包、ADB 与在线模拟器实例关联
 .\.venv\Scripts\xian.exe doctor
+.\.venv\Scripts\xian.exe devices
 
 # 4. 识别已安装的正式服 (com.leiting.xian) 与证道服 (com.leiting.m71) 及当前版本号
 .\.venv\Scripts\xian.exe client discover
@@ -165,7 +167,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
 
 安装完成后，你可以直接用自然语言对 AI Agent 提问（更多示例见 [examples/questions.md](examples/questions.md)）：
 
-- “帮我检查 MuMu 和已经安装的一念逍遥，告诉我现在哪些研究功能可以直接用。”
+- “帮我检查当前电脑上的安卓模拟器和已经安装的一念逍遥，告诉我现在哪些研究功能可以直接用。”
 - “读取正式服和证道服的当前版本号；如果没装证道服就只看正式服。”
 - “在正式服配置索引里查一下‘青铜丹房’和关联表记录，并标明数据版本与客户端配置边界。”
 - “对比正式服和证道服的配置表，生成一份横向差异报告，重点看神通和活动表。”
@@ -194,7 +196,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
 
 应用管理目录（`XIAN_HOME`）默认位于仓库外部的 `%USERPROFILE%\.xian-skills\`，更新或重新克隆代码仓库不会影响已有数据：
 
-- `%USERPROFILE%\.xian-skills\config.json`：保存 `adb_path`、`device`、`decompiler_path`、`vgmstream_path`、`ffmpeg_path` 等本机配置。
+- `%USERPROFILE%\.xian-skills\config.json`：保存 `adb_path`、`device`、`emulator_type`、`emulator_path`、`emulator_instance`、`decompiler_path`、`vgmstream_path`、`ffmpeg_path` 等本机配置。
 - `%USERPROFILE%\.xian-skills\bin\`、`launcher.json`、`install.json`、`backup/`、`dist/`：跨 Shell 固定启动器、安装元数据、冲突备份清单与平台上传 ZIP 包（始终绑定 `XIAN_HOME`，即使将 `XIAN_DATA` 指向另一块硬盘也不会错位）。
 - `%USERPROFILE%\.xian-skills\data\`（可通过 `XIAN_DATA` 或 `init --data-dir` 单独指定到大容量数据盘）：保存正式服/证道服不可覆盖快照、内容寻址 `blobs/`、配置索引、本地抓包与研究笔记。`xian cache clean --yes` 仅清理可再生的 `cache/` 目录。
 - **隐私边界提醒**：`xian-skills` 本地 CLI 与 `xian mcp-serve` 本身均在本地离线处理且自动脱敏敏感令牌（`captures/` 更对 MCP 完全隔离不可读）；但当你通过各类 AI 客户端把命令输出发给云端大模型推理时，模型上下文传输受你所选 AI 客户端及服务商自身的隐私条款约束（详见 [docs/privacy.md](docs/privacy.md)）。
@@ -205,7 +207,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
 | --- | --- | --- |
 | Python 3.10+ | 运行 `xian` CLI | 用户从 Python 官网安装，仓库不内置 |
 | `msgpack`、`pycryptodome`、`UnityPy` | 协议解析、上行解密、AssetBundle 读取 | `install.ps1` 或 `xian init --yes` 自动装入 `.venv` |
-| Android `adb` | 连接模拟器、读取版本与拉取客户端 | 已有 adb 服务时继续用它。没有服务时优先 MuMu 自带的 adb。设备 offline 时不要换另一个 adb.exe |
+| Android `adb` | 连接模拟器/设备、读取版本与拉取客户端 | 已有运行中的 ADB Server 时强制复用（绝不强杀或覆盖模拟器自带 `adb`）；无运行服务时按模拟器或中立 SDK `platform-tools` 选择；设备 `offline` 时不自动换另一套 `adb.exe` |
 | LuaJIT 反编译器 | 将解密后的 LuaJIT 字节码反编译为 `.lua` 源码 | 不随仓库分发。用户同意后执行 `xian tools decompiler --install --yes`，只下载 marsinator358 的 `Mar_24_2024` Windows 文件并核对 SHA256 |
 | `vgmstream-cli` | 解码 `.acb` 音频 bank 为 `.wav` | 仓库不内置；用户自备后将路径写入 `vgmstream_path` |
 | `ffmpeg` | 将 USM 拆出的 `.ivf` 视频转码为 `.mp4` | 仓库不内置；放入系统 PATH 或写入 `ffmpeg_path`（无 `ffmpeg` 时保留 `.ivf`） |
@@ -219,6 +221,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
 - **客户端配置不等于服务器最终结算**：配置表中的系数、奖励和活动规则仅代表客户端本地数据；未下发的服务器随机过程、实时个人限购与最终伤害结算无法单凭配置表确认。
 - **静态配置导表的数据完整性边界**：反编译成功不等于所有表都能靠静态字面量完整提取。部分配置表在客户端中通过运行时逻辑或 `rerequire("..._partN")` 分片延迟加载动态生成（导出时标记为 `data_status: "runtime_generated"`，顶层 `entries` 为 `0`），另有空表（`data_status: "empty"`）及非表逻辑脚本（导表阶段按预期跳过）。为保证安全，工具不会执行不受信任的游戏 Lua 代码来生成动态表，研究时应继续查询对应的 `*_partN` 分片表或结合反编译源码核对。
 - **跨表关联中的数值相等不等同于确认引用**：`xian query --link` 会将明确具有 ID/图标/奖励/消耗语义的匹配标记为 `semantic_reference`，将仅数值相等但语义未明的匹配标记为 `value_match`（候选关联），避免把巧合相同的数值直接当成真实关联。
+- **多模拟器真机验证状态**：MuMu 12 的 `real_device_verified: true` 只保留改造前的历史真机记录，本次重构后的发现和多实例路径没有重新实机验证。雷电、夜神、蓝叠、逍遥、腾讯手游助手、应用宝电脑版及通用标准 ADB 适配已完成代码实现与隔离合成测试（`real_device_verified: false`），尚未在真实运行实例上逐一实测（详见 [docs/emulators.md](docs/emulators.md)）。
 - **平台对话触发验证状态**：18 个目标 AI Agent 平台的目录规范安装、共享去重、ZIP 打包与本地只读 MCP 均已通过自动化测试，但复制文件或生成上传包不等于已在全部 18 个客户端 UI 界面中逐一人工点测自动触发（`invocation_verified: false`）。
 - **源码仓库技能目录依赖**：`skills/` 目录保存在源码仓库根部，建议基于克隆的仓库目录使用 `install.ps1` 或 `xian install`（若在仓库外执行 `xian install`，请加 `--source <仓库路径>\skills`）。
 - **需单独授权或外部依赖的功能**：开启 `adb root` 后的在线抓包录制、真实会话上行解码、MP4 视频转码（需安装 `ffmpeg`）、CRI 音频解码（需配置 `vgmstream`）及 `frida` 运行时探测，均需用户按需准备外部工具并显式授权（`--yes`）。
@@ -233,8 +236,8 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
 | 在项目外直接敲 `xian` 找不到命令 | 调用固定启动器 `& "$env:USERPROFILE\.xian-skills\bin\xian.ps1"`（PS）或 `"%USERPROFILE%\.xian-skills\bin\xian.cmd"`（CMD），或运行 `install.ps1 -AddToPath` |
 | 国内版 Qoder / TRAE 没识别到全局技能 | 国内版用户目录为 `~/.qoder-cn/skills` 与 `~/.trae-cn/skills`，请用 `--platform qoder-cn` 或 `trae-cn` 安装 |
 | `xian init --yes` 拒绝安装依赖 | 当前未处于虚拟环境；请先运行 `installers\windows\install.ps1` |
-| 找不到 `adb` 或没有在线设备 | 先启动 MuMu 12，运行 `.\.venv\Scripts\xian.exe doctor`；也可将 MuMu 的 `shell\adb.exe` 写入 `config.json` 的 `adb_path` |
-| 退出码 `4` 提示有多台在线设备 | 按提示的序列号加上 `--device 127.0.0.1:<端口>`，或运行 `xian init --device 127.0.0.1:<端口>` 保存默认设备 |
+| 找不到 `adb` 或没有在线设备 | 先启动你的安卓模拟器并在模拟器设置中开启 ADB 调试，运行 `.\.venv\Scripts\xian.exe doctor` 或 `xian emulators`；也可通过 `xian init --adb <路径> --device 127.0.0.1:<端口>` 指定 |
+| 退出码 `4` 提示有多台在线设备 | 多开或多款模拟器同时在线时不会偏袒特定品牌；按提示列出的序列号与实例名加上 `--device 127.0.0.1:<端口>`，或运行 `xian init --device 127.0.0.1:<端口>` 保存默认设备 |
 | 游戏已安装但数据目录不可读 | 先在模拟器内打开游戏、登录并完成热更新，使外部数据目录生成 |
 | 只装了正式服、没装证道服 | 属于正常情况，未安装的渠道会标记为未安装，不会导致正式服命令失败 |
 | `lua decompile` 报未配置反编译器 | 执行 `xian tools decompiler --install --yes` 或在 `config.json` 中设置 `decompiler_path` |
@@ -248,6 +251,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
 ## 9. 项目文档索引
 
 - [首次使用指南](docs/first-run.md)
+- [安卓模拟器与标准 ADB 兼容手册](docs/emulators.md)
 - [AI Agent 平台适配手册（18 平台）](docs/platforms.md)
 - [CLI 命令参考](docs/cli.md)
 - [自然语言提问示例](examples/questions.md)

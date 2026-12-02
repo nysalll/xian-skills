@@ -40,7 +40,9 @@
 
 ```text
 xian doctor [--no-device] [--json]
-xian init [--data-dir DIR] [--adb PATH] [--device SERIAL] [--yes] [--json]
+xian init [--data-dir DIR] [--adb PATH] [--device SERIAL] [--emulator-type ID|auto] [--emulator-path DIR] [--emulator-instance NAME] [--yes] [--json]
+xian emulators [--type ID|FAMILY] [--json]
+xian devices [--no-connect] [--json]
 xian status [--no-device] [--device SERIAL] [--json]
 xian verify [--device-check] [--device SERIAL] [--json]
 xian tools decompiler [--install --yes] [--json]

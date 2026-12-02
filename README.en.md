@@ -2,7 +2,7 @@
 
 Local research toolkit and cross-platform AI agent skills for the game 一念逍遥 (`v0.1.2-alpha`, Python package version `0.1.2`).
 
-The toolkit runs on the player's own Windows PC (recommended with MuMu Player 12). It inspects local emulator state, reads game clients (`com.leiting.xian` official and `com.leiting.m71` zhengdao) installed by the player, manages content-addressed immutable snapshots, decodes and indexes Lua config tables, compares versions or channels, analyzes activity rewards/costs, exports client assets, and parses user-authorized local packet captures.
+The toolkit runs on the player's own Windows PC across major Android emulators (MuMu 12/X/6, LDPlayer 3/4/9/14, Nox 32/64-bit, BlueStacks 4/5/Hyper-V Intl & CN, MEmu, Tencent GameLoop, Tencent MyApp PC, Android Studio AVD) and standard ADB devices. MuMu Player 12 keeps a historical real-device record (`real_device_verified: true`); that record does not re-verify this multi-emulator refactor on hardware. Additional emulator adapters are covered by isolated synthetic unit tests (`real_device_verified: false`; see [docs/emulators.md](docs/emulators.md)). It inspects local emulator state, reads game clients (`com.leiting.xian` official and `com.leiting.m71` zhengdao) installed by the player, manages content-addressed immutable snapshots, decodes and indexes Lua config tables, compares versions or channels, analyzes activity rewards/costs, exports client assets, and parses user-authorized local packet captures.
 
 This repository does not contain game client files, account credentials, packet captures, or unredistributable third-party binaries, and `xian` itself never uploads player data to external servers.
 
@@ -32,8 +32,9 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
 # Optional: target specific platforms or user-level directories (-Force backs up existing modified skills)
 powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -User -Platform qoder,trae,claude-code,cursor
 
-# Inspect detected agent clients, local environment, and feature readiness
+# Inspect detected agent clients, emulators, local environment, and feature readiness
 .\.venv\Scripts\xian.exe platforms --detect
+.\.venv\Scripts\xian.exe emulators
 .\.venv\Scripts\xian.exe doctor
 .\.venv\Scripts\xian.exe init
 .\.venv\Scripts\xian.exe verify
@@ -56,6 +57,7 @@ For full local CLI execution (ADB sync, Lua decompilation, packet capture) insid
 - `skills/` — 9 standard Agent Skills (`xian`, `xian-setup`, `xian-client`, `xian-lua`, `xian-capture`, `xian-assets`, `xian-research`, `xian-events`, `xian-updates`)
 - `src/xian_skills/` — unified `xian` CLI, platform registry, launchers, read-only MCP server, and analysis modules
 - `docs/platforms.md` — detailed 18-platform directory priority, ZIP layouts, MCP boundaries, and troubleshooting
+- `docs/emulators.md` — multi-emulator support matrix, ADB anti-conflict policy, multi-instance selection, and capability layers
 
 Commands that copy client files, download the pinned LuaJIT decompiler, record traffic, inspect processes, or clean cache require `--yes` and exit with code `4` until the user explicitly confirms. Client config values do not equal server-side combat resolution; reports separate confirmed facts, supported inferences, hypotheses, and unknowns.
 

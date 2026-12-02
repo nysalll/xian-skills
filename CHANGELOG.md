@@ -1,5 +1,16 @@
 # 更新记录
 
+## Unreleased
+
+- **扩充全平台 AI Agent 技能注册表与轻量检测（18 个平台）**：新增单一权威注册表 `src/xian_skills/install/registry.py`，在保留原有 `claude-code`、`codex`、`cursor`、`kimi-code`、`kiro`、`workbuddy`、`doubao-work` 7 个平台 ID 向后兼容的基础上，新增支持 `qoder`（国际版）、`qoder-cn`（国内版）、`lingma`（通义灵码）、`qwen-code`（Qwen Code CLI）、`trae`（国际版 IDE / SOLO / CLI）、`trae-cn`（国内版 IDE）、`codebuddy`（腾讯云代码助手 IDE / CLI，与 `workbuddy` 严格分离）、`zcode`（智谱 ZCode）、`gemini-cli`（Google Gemini CLI）、`antigravity`（Google Antigravity App / IDE / CLI）与 `claude-desktop`（Claude Desktop）；提供 `xian platforms --detect` 客户端轻量探测（自动区分真实客户端安装证据与 `residual-skills-only` 历史残留）。
+- **重构非侵入式安装管道、共享物理路径去重与 `--dry-run`**：重构 `src/xian_skills/install/apply.py` 为 7 步安装管道；默认 `--platform auto` 仅对已检测到的客户端或共享 `.agents/skills/` 写入（显式 `--platform all` 才写入全部平台）；对映射到同一物理目录的多平台目标（如项目级 `.qoder/skills/`、`.trae/skills/`、`.agents/skills/`）在执行前归一化合并，确保同一物理目录只执行一次复制与一次 `--force` 备份，并写入 `backup/manifest.jsonl` 备份溯源清单；新增同客户端跨目录重复副本提醒（`duplicate_warnings`）与零副作用预览模式 `xian install --dry-run` / `install.ps1 -DryRun`。
+- **升级多布局上传 ZIP 打包**：保留 `dist/xian-skills-workbuddy.zip` 与 `dist/xian-skills-doubao-work.zip` 顶层多技能集合包兼容性的同时，为 Claude Desktop 原生上传与豆包工作单技能导入新增生成 `dist/claude-desktop/<skill>.zip` 与 `dist/doubao-work/<skill>.zip` 共 9 个独立单技能包（每个 ZIP 顶层仅含 `<skill>/SKILL.md` 及对应 `references/`），并拦截符号链接、路径越界与敏感数据文件。
+- **新增 Claude Desktop 安全只读本地 MCP 服务**：新增纯标准库实现的 `src/xian_skills/mcp/`（`xian mcp-serve` 与 `xian mcp-config [--write]`），仅暴露版本、状态摘要、快照列表、目录索引查询、导表筛选/关联与客户端 PVP 系数换算 6 个只读工具，严格拦截 `--yes` 操作、任意命令、绝对路径/`..` 穿越与 `captures/` 目录读取，并对路径与敏感令牌自动脱敏。
+- **修复 Windows 中文/空格路径与跨 Shell 启动器体系**：新增 `src/xian_skills/install/launcher.py` 统一生成 `<XIAN_HOME>/launcher.json`、`bin/xian.cmd`（纯 ASCII 脚本 + UTF-8 代码页切换与恢复 + 括号安全调用 + 防递归）、`bin/xian.ps1`（UTF-8 BOM + 字面量路径安全读取）与 `bin/xian`（POSIX sh，供 Git Bash 使用）；修复 `installers/windows/install.ps1` 原先用 `-Encoding ascii` 损坏中文用户路径的问题，并新增 `-Platform`、`-DryRun`、`-AddToPath` 参数。
+- **解耦 `XIAN_HOME`、`USERPROFILE` 与 `XIAN_DATA` 作用域**：新增 `user_profile_dir()`，修复自定义 `XIAN_DATA` 时 `backup/`、`dist/`、`install.json`、`bin/` 误写入 `data_dir.parent` 的路径错位缺陷，确保操作系统用户技能目录始终位于真实用户主目录，应用管理产物始终位于 `home_dir()`。
+- **规范化全部 9 个 `SKILL.md` 为跨平台开放标准**：移除非标准 frontmatter 字段 `whenToUse`（合并入精炼 `description`），新增 `skills/xian/references/cli-reference.md` 消除对仓库外部 `docs/cli.md` 的隐式依赖，并为全部 9 个技能补充自包含的 PowerShell / Windows CMD / Git Bash 跨 Shell 启动器调用说明。
+- **补充全量隔离回归测试与多平台文档体系**：新增 `test_platforms.py`、`test_install.py`、`test_skill_format.py`、`test_launchers.py`、`test_mcp.py`，完整更新中英文 `README`、`docs/platforms.md` 及全部关联文档。
+
 ## 0.1.2 (v0.1.2-alpha, 2026-11-08)
 
 - **重构跨表关联查询（`xian query --link`）**：支持对 `dict` 和 `list`（含顶层数组表、嵌套字典、多层列表、奖励数组）进行带深度保护的递归遍历，返回 `source_channel`、`source_version`、`snapshot_id`、`table`、`record_key`、`field_path`、`matched_value`、`match_type` 与 `reference_confidence`。

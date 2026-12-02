@@ -9,15 +9,40 @@ __pycache__/
 dist/
 build/
 
-# Generated platform copies. The source of truth is skills/.
-.agents/
-.claude/
-.cursor/
-.codex/
-.kimi-code/
-.kiro/
-.workbuddy/
-.codebuddy/
+# Generated platform skill copies (source of truth is skills/).
+# Ignore only xian / xian-* skill copies so client config/rules files remain trackable if needed.
+/.agents/skills/xian/
+/.agents/skills/xian-*/
+/.agent/skills/xian/
+/.agent/skills/xian-*/
+/.claude/skills/xian/
+/.claude/skills/xian-*/
+/.cursor/skills/xian/
+/.cursor/skills/xian-*/
+/.codex/skills/xian/
+/.codex/skills/xian-*/
+/.kimi-code/skills/xian/
+/.kimi-code/skills/xian-*/
+/.kimi/skills/xian/
+/.kimi/skills/xian-*/
+/.kiro/skills/xian/
+/.kiro/skills/xian-*/
+/.workbuddy/skills/xian/
+/.workbuddy/skills/xian-*/
+/.codebuddy/skills/xian/
+/.codebuddy/skills/xian-*/
+/.qoder/skills/xian/
+/.qoder/skills/xian-*/
+/.lingma/skills/xian/
+/.lingma/skills/xian-*/
+/.qwen/skills/xian/
+/.qwen/skills/xian-*/
+/.trae/skills/xian/
+/.trae/skills/xian-*/
+/.zcode/skills/xian/
+/.zcode/skills/xian-*/
+/.gemini/skills/xian/
+/.gemini/skills/xian-*/
 
 # User data and anything that can contain a personal session.
 data/

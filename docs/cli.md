@@ -10,7 +10,7 @@
 | 3 | 执行失败，已有快照保持不变 |
 | 4 | 需要 `--yes` |
 
-## 环境与安装
+## 环境、多平台安装与本地 MCP
 
 ```text
 xian doctor [--no-device]
@@ -19,11 +19,16 @@ xian status [--no-device] [--device SERIAL]
 xian verify [--device-check] [--device SERIAL]
 xian tools decompiler [--install --yes]
 xian cache clean --yes
-xian install [--platform a,b] [--project DIR] [--user] [--source DIR] [--force]
-xian platforms
+xian install [--platform auto|all|a,b] [--project DIR] [--user] [--source DIR] [--force] [--dry-run]
+xian platforms [--detect] [--platform a,b] [--project DIR]
+xian mcp-serve
+xian mcp-config [--target-config FILE] [--write]
 ```
 
-`init --yes` 只在已经激活的虚拟环境里安装 `msgpack`、`pycryptodome` 和 `UnityPy`。
+- `init` 会写入 `config.json`、初始化数据仓库结构，并在 `XIAN_HOME`（默认 `%USERPROFILE%\.xian-skills\`）下生成 UTF-8 安全的跨 Shell 启动器（`bin\xian.ps1`、`bin\xian.cmd`、`bin/xian` 与 `launcher.json`）。`init --yes` 只在已经激活的虚拟环境里安装 `msgpack`、`pycryptodome` 和 `UnityPy`。
+- `install` 默认采用 `--platform auto` 非侵入策略（仅向本机已检测到的客户端或共享 `.agents/skills/` 写入）；传入 `--platform all` 时向全部 18 个注册平台分发目录或生成上传 ZIP 包；`--dry-run` 仅输出完整安装与物理去重预览，不写入任何文件。
+- `platforms --detect` 在不修改任何目录的前提下探测本机已安装的 AI Agent 客户端（自动区分真实客户端证据与 `residual-skills-only` 历史残留）。
+- `mcp-serve` 启动基于标准库 stdio 的安全只读 MCP 服务（不接触 ADB、不读 `captures/`、拒绝 `--yes` 写操作）；`mcp-config` 默认只读预览 Claude Desktop 配置合并片段（检测 MSIX 重定向路径），加 `--write` 时先备份原文件再幂等合并 `mcpServers["xian-skills"]`。
 
 ## 客户端
 

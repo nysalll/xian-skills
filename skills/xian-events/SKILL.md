@@ -1,21 +1,30 @@
 ---
 name: xian-events
 description: >-
-  从一念逍遥配置里识别活动表，关联奖励、兑换和消耗，并比较两个版本的活动差异。
-  用户提到活动、月活动、奖励、兑换、礼包或资源消耗时使用。
-whenToUse: 用户要拆某个活动的奖励、任务、兑换消耗，或比较活动在不同版本中的变化。
+  从《一念逍遥》配置表中识别活动、礼包、商店与兑换表，汇总确定奖励和资源消耗，并对比不同版本的活动变化。
+  当用户提到活动、月活动、礼包、奖励、兑换消耗或活动差异时使用。
 ---
 
 # xian-events
 
-```powershell
-xian events analyze --tables <导表目录> --other <另一套导表> --output <活动.md> --json
+## CLI 调用入口
+
+不要假设当前工作目录在源码仓库或 `xian` 已加入 `PATH`，按当前 Shell 调用启动器（下文 `xian` 均指该启动器，可用 `xian events analyze --help` 查参数）：
+
+- **PowerShell**：`& (Join-Path $(if ($env:XIAN_HOME) { $env:XIAN_HOME } else { Join-Path $HOME ".xian-skills" }) "bin\xian.ps1") <子命令>`
+- **Windows CMD**：`"%USERPROFILE%\.xian-skills\bin\xian.cmd" <子命令>`（自定义 `XIAN_HOME` 时用 `"%XIAN_HOME%\bin\xian.cmd"`）
+- **Git Bash / POSIX sh**：`"${XIAN_HOME:-$HOME/.xian-skills}/bin/xian" <子命令>`
+
+若启动器未初始化，提示用户在仓库目录执行 `installers\windows\install.ps1`。
+
+## 活动分析流程
+
+```text
+xian events analyze --tables <导表目录> [--other <另一套导表>] [--output <活动.md>] --json
 ```
 
-流程：
-
-- 按表名和字段找到活动、商店、任务、奖励和兑换。
-- 能确定的数量直接加总，并写上道具名（配置里有名字时）。
-- 概率、保底、个人限购和服务器条件单独列为假设。
-- 两侧都有导表时说明新增、删除和内容变化。
-- 缺表时告诉用户要先 `xian lua tables`，不要编造奖励。
+- 按表名和字段识别活动、商店、任务、奖励与兑换配置。
+- 配置中明确写出的固定数量直接加总，并在配置含名称时附带道具名。
+- 概率掉落、保底、个人实时限购与服务器动态条件必须单独列为“待验证假设”或“当前无法判断”，不得混同为确定可得数量。
+- 传入 `--other` 对比两套导表时，分别说明新增、删除和内容变化。
+- 若尚未导表，提示用户先通过 `xian lua tables` 导出配置 JSON，绝不编造活动奖励。

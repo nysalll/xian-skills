@@ -1,29 +1,29 @@
 ---
 name: xian
 description: >-
-  研究《一念逍遥》的本地工具入口。用户提到一念逍遥、xian-skills、正式服、证道服、MuMu、
-  配置表、Lua、抓包、秘境、神通、功法、活动或版本更新时使用。负责选择专项流程、调用 xian CLI，
-  并把结论分成已确认事实、有证据支持的推断、待验证假设和当前无法判断。
-whenToUse: 用户要安装或使用 xian-skills，或要研究一念逍遥的客户端、配置、战斗、活动、更新。
+  研究《一念逍遥》的总入口技能。当用户要安装或使用 xian-skills，或提到一念逍遥、正式服、证道服、
+  MuMu、配置表、Lua、抓包、秘境、神通、功法、活动或版本更新时使用，负责路由专项流程并按四级证据输出结论。
 ---
 
 # xian
 
-先读 [references/workflow.md](references/workflow.md)。命令细节见仓库 `docs/cli.md`。
+先读 [references/workflow.md](references/workflow.md)，完整命令参数速查见 [references/cli-reference.md](references/cli-reference.md)（也可随时运行 `--help` 自发现）。
 
-## 调用命令
+## CLI 调用入口
 
-不要修改本文件，也不要把本机绝对路径写进技能。在 Windows 上运行：
+不要修改本文件，也不要把某台电脑的绝对路径写进技能。不要假设当前目录是源码仓库或 `xian` 已在 `PATH` 中，请按当前终端 Shell 选择启动器：
 
-`%USERPROFILE%\.xian-skills\bin\xian.cmd`
+- **PowerShell**：`& (Join-Path $(if ($env:XIAN_HOME) { $env:XIAN_HOME } else { Join-Path $HOME ".xian-skills" }) "bin\xian.ps1") <子命令>`
+- **Windows CMD**：`"%USERPROFILE%\.xian-skills\bin\xian.cmd" <子命令>`（自定义 `XIAN_HOME` 时用 `"%XIAN_HOME%\bin\xian.cmd"`）
+- **Git Bash / POSIX sh**：`"${XIAN_HOME:-$HOME/.xian-skills}/bin/xian" <子命令>`
 
-这个启动器会转到安装器记下的虚拟环境。若它不存在，再试仓库里的 `.venv\Scripts\xian.exe`，然后是 `python -m xian_skills`。
+下文示例中的 `xian <子命令>` 均代表通过上述对应 Shell 启动器调用。若启动器提示未初始化，请先按 `xian-setup` 在源码仓库运行 `installers\windows\install.ps1`。
 
 ## 授权
 
 “检查环境”“看看能不能用”“验证功能”“识别客户端”“读取版本”都不是授权。这些用 `doctor`、`status`、`client discover`、`client version`，不要加 `--yes`。
 
-只有用户明确同意复制文件、下载反编译器、抓包、改 root 或探测进程之后，才能加 `--yes`。同意前要说明范围、影响和保存位置。保存位置默认是 `%USERPROFILE%\.xian-skills\data`。
+只有用户明确同意复制客户端文件、下载反编译器、抓包、开启 `adb root`、探测进程或清理缓存之后，才能加 `--yes`（未加时退出码为 `4`）。同意前要说明范围、影响和保存位置（默认位于 `%USERPROFILE%\.xian-skills\data` 或 `$XIAN_DATA`）。
 
 ## 开始
 
@@ -40,15 +40,15 @@ whenToUse: 用户要安装或使用 xian-skills，或要研究一念逍遥的客
 | 查某英文字段出现在哪些表 | “有哪些配置表包含 attack 字段？” | `xian query --index <索引目录> --kind field --q <字段名> --json` |
 | 查英文记录 key 或配置常量定义 | “找出 attack_grow_rate 的定义。” | `xian search --root <导表或源码目录> --q <英文标识符> --json` |
 | 在单张表内按字段条件筛选 | “筛出某表里 quality 等于 purple 的记录。” | `xian query --table <表.json> --field <字段> --op eq --value <值> --json` |
-| 跨表追踪某个道具 / 奖励 / 技能 ID 引用 | “某个道具 ID 出现在哪些系统里？”“追踪某奖励 ID 的所有配置引用。” | `xian query --link <ID> --tables-dir <导表目录> [--link-mode all\|semantic] --json` |
+| 跨表追踪某个道具 / 奖励 / 技能 ID 引用 | “某个道具 ID 出现在哪些系统里？” | `xian query --link <ID> --tables-dir <导表目录> [--link-mode all\|semantic] --json` |
 
 `--link` 会递归遍历 dict 和 list，并将结果分为 `semantic_reference`（主键或具有明确 ID/图标/奖励/消耗语义的字段引用）和 `value_match`（仅数值相等、尚未确认引用语义的候选关联）。对于 `value_match`，不得直接宣称是已确认关联。
 
 ## 路由
 
-| 用户想做 | 读取 |
+| 用户想做 | 读取专项技能 |
 | --- | --- |
-| 安装、检查环境 | `xian-setup` |
+| 安装、平台适配、检查环境 | `xian-setup` |
 | 版本、提取、增量同步 | `xian-client` |
 | 解密、导表、查询 | `xian-lua` |
 | 抓包和协议 | `xian-capture` |

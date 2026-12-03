@@ -121,6 +121,11 @@ def simulate_mijing_farming(
         "single_target_ttk_seconds": round(single_ttk, 3),
         "saturation_ratio_estimate": round(saturation_ratio, 4) if saturation_ratio is not None else None,
         "qualified_dps_per_target_90pct": round(qualified_dps_90pct, 2),
+        "experimental": True,
+        "evidence_class": {
+            "arithmetic": "B",
+            "game_spawn_rules": "not_included",
+        },
         "credibility": build_credibility(
             data_completeness="defaults_only",
             verified_facts=["击杀数、空闲时间和单目标击杀时间由本次传入的参数按固定时间步算出。"],

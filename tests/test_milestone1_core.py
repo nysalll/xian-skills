@@ -248,13 +248,17 @@ class LuaPipelineComplexityTests(unittest.TestCase):
             # Normalized names that collapse to one stem must not overwrite each other silently.
             cfg = root / "cfg" / "config_lua"
             cfg.mkdir(parents=True)
-            (cfg / "item.lua").write_text("return { [1] = { name = 'kept' } }\n", encoding="utf-8")
-            (cfg / "item__other.lua").write_text("return { [1] = { name = 'dropped' } }\n", encoding="utf-8")
+            (cfg / "item.lua").write_text("return { [1] = { name = 'short' } }\n", encoding="utf-8")
+            (cfg / "item__other.lua").write_text(
+                "return { [1] = { name = 'longer-body', note = '" + ("x" * 80) + "' } }\n",
+                encoding="utf-8",
+            )
             clash_out = root / "clash"
             clash = export_tree(cfg.parent, clash_out)
             self.assertGreaterEqual(clash["logical_collisions"], 1)
+            self.assertEqual(clash["dropped_larger_count"], 0)
             kept = json.loads((clash_out / "item.lua.json").read_text(encoding="utf-8"))["data"]
-            self.assertEqual(kept["1"]["name"], "kept")
+            self.assertEqual(kept["1"]["name"], "longer-body")
 
     def test_decompile_plaintext_cache_and_stale_cleanup(self):
         with tempfile.TemporaryDirectory() as tmp:

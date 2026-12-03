@@ -42,25 +42,32 @@ def wilson(successes: int, total: int, z: float = 1.96) -> tuple[float | None, f
     return ratio, max(0.0, center - half), min(1.0, center + half)
 
 
-def invert_resist(crit_value: float | None, rate: float | None) -> float | None:
+def invert_resist(
+    crit_value: float | None,
+    rate: float | None,
+    p: float = P,
+    q: float = Q,
+    crit_lo: float = CRIT_LO,
+    crit_hi: float = CRIT_HI,
+) -> float | None:
     if crit_value is None or crit_value <= 0 or rate is None:
         return None
-    if rate <= CRIT_LO + 1e-9 or rate >= CRIT_HI - 1e-9:
+    if rate <= crit_lo + 1e-9 or rate >= crit_hi - 1e-9:
         return None
-    return Q * crit_value * (1.0 - rate) / ((1.0 - P) + P * rate)
+    return q * crit_value * (1.0 - rate) / ((1.0 - p) + p * rate)
 
 
-def resist_cap(crit_value: float | None) -> float | None:
+def resist_cap(crit_value: float | None, p: float = P, q: float = Q) -> float | None:
     if not crit_value or crit_value <= 0:
         return None
-    return Q * crit_value / (2.0 - P)
+    return q * crit_value / (2.0 - p)
 
 
-def required_crit_for_cap(resist_value: float | None) -> float | None:
-    """Minimum player crit `C` required to reach the 50% crit rate cap against `resist_value`."""
+def required_crit_for_cap(resist_value: float | None, p: float = P, q: float = Q) -> float | None:
+    """Minimum player crit `C` required to reach the crit-rate cap against `resist_value`."""
     if resist_value is None or resist_value <= 0:
         return None
-    return resist_value * (2.0 - P) / Q
+    return resist_value * (2.0 - p) / q
 
 
 def invert_attack(damage: float | None, defense: float | None) -> float | None:
@@ -189,23 +196,33 @@ def discover_warehouse_skill_map(warehouse_root: Path | None, channel: str = "of
     return load_skill_classify_map(Path(tdir))
 
 
-def _summarize_crit_group(rows: list[dict], c_fallback: float | None, min_hits: int = 3) -> dict:
+def _summarize_crit_group(
+    rows: list[dict],
+    c_fallback: float | None,
+    min_hits: int = 3,
+    coef: dict | None = None,
+) -> dict:
     n = len(rows)
     crits = sum(1 for h in rows if h["crit"])
     c_vals = [h["C"] for h in rows if h.get("C")]
     c_med = _median(c_vals) if c_vals else c_fallback
     rate, low, high = wilson(crits, n)
 
+    spec = coef or {}
+    p = float(spec.get("p", P))
+    q = float(spec.get("q", Q))
+    crit_lo = float(spec.get("lo", CRIT_LO))
+    crit_hi = float(spec.get("hi", CRIT_HI))
     small_sample = n < min_hits
-    r_hat = invert_resist(c_med, rate) if not small_sample else None
+    r_hat = invert_resist(c_med, rate, p, q, crit_lo, crit_hi) if not small_sample else None
     if low is None or small_sample:
         r_upper = None
-    elif low >= CRIT_HI - 1e-9:
-        r_upper = resist_cap(c_med)
+    elif low >= crit_hi - 1e-9:
+        r_upper = resist_cap(c_med, p, q)
     else:
-        r_upper = invert_resist(c_med, low)
+        r_upper = invert_resist(c_med, low, p, q, crit_lo, crit_hi)
 
-    at_cap = rate is not None and rate >= CRIT_HI - 1e-9
+    at_cap = rate is not None and rate >= crit_hi - 1e-9
     ci_cap = high is not None and high >= CRIT_HI - 1e-6
 
     if small_sample:
@@ -215,7 +232,7 @@ def _summarize_crit_group(rows: list[dict], c_fallback: float | None, min_hits: 
         r_est = r_hat
         how = "invert(实测会心率)"
     elif at_cap or ci_cap:
-        r_est = resist_cap(c_med)
+        r_est = resist_cap(c_med, p, q)
         how = "贴顶 50%，取刚触顶会抗上界 R_cap"
     else:
         r_est = None
@@ -229,9 +246,9 @@ def _summarize_crit_group(rows: list[dict], c_fallback: float | None, min_hits: 
         "C_med": c_med,
         "R_est": r_est,
         "R_upper": r_upper,
-        "R_cap": resist_cap(c_med),
-        "c_cap_est": required_crit_for_cap(r_est),
-        "c_cap_upper": required_crit_for_cap(r_upper),
+        "R_cap": resist_cap(c_med, p, q),
+        "c_cap_est": required_crit_for_cap(r_est, p, q),
+        "c_cap_upper": required_crit_for_cap(r_upper, p, q),
         "at_cap": at_cap,
         "small_sample": small_sample,
         "how": how,
@@ -391,6 +408,64 @@ def _detect_player_rid(parsed_rounds: list[dict], explicit_me: str | None) -> st
     return None
 
 
+def load_crit_coefficients(skills_source: Path | None) -> dict:
+    """Read crit coefficients from an exported calc table. Built-in numbers are only a fallback."""
+    fallback = {
+        "p": P,
+        "q": Q,
+        "lo": CRIT_LO,
+        "hi": CRIT_HI,
+        "source": "builtin_default",
+        "evidence_class": "builtin_default",
+    }
+    if skills_source is None:
+        return fallback
+    src = Path(skills_source)
+    tab = src / "tables" if src.is_dir() and (src / "tables").is_dir() else src
+    if not tab.is_dir():
+        return fallback
+    cand = None
+    for pattern in ("calc.lua.json", "calc.lua*.json"):
+        for path in sorted(tab.glob(pattern)):
+            if path.is_file() and "capacity" not in path.name:
+                cand = path
+                break
+        if cand is not None:
+            break
+    if cand is None:
+        return fallback
+    try:
+        payload = json.loads(cand.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return fallback
+    data = payload.get("data") if isinstance(payload, dict) and "data" in payload else payload
+    if not isinstance(data, dict):
+        return fallback
+
+    def _value(key: str, default: float) -> float:
+        node = data.get(key)
+        if isinstance(node, dict) and "value" in node:
+            node = node["value"]
+        if isinstance(node, (int, float)) and not isinstance(node, bool):
+            return float(node)
+        return default
+
+    lo, hi = CRIT_LO, CRIT_HI
+    span = data.get("crit_range")
+    if isinstance(span, dict):
+        span = span.get("value")
+    if isinstance(span, list) and len(span) >= 2:
+        lo, hi = float(span[0]) / 100.0, float(span[1]) / 100.0
+    return {
+        "p": _value("crit_coefficient_p", P),
+        "q": _value("crit_coefficient_q", Q),
+        "lo": lo,
+        "hi": hi,
+        "source": cand.name,
+        "evidence_class": "A",
+    }
+
+
 def summarize_jsonl(
     path: Path,
     me: str | None = None,
@@ -483,6 +558,12 @@ def summarize_jsonl(
     classify_map, skill_table_used = load_skill_classify_map(skills_source)
     if not classify_map and warehouse_root is not None:
         classify_map, skill_table_used = discover_warehouse_skill_map(warehouse_root, channel=channel)
+    coef_source = skills_source
+    if coef_source is None and skill_table_used:
+        coef_source = Path(skill_table_used)
+        if coef_source.is_file():
+            coef_source = coef_source.parent
+    crit_coef = load_crit_coefficients(coef_source)
 
     all_monster_rids = {m_rid for pr in parsed_rounds for m_rid in pr["monsters"]}
     seen_outgoing_sids = {
@@ -632,20 +713,20 @@ def summarize_jsonl(
 
     monster_crit = []
     for (temple, nm), bag in sorted(bags_by_name.items()):
-        summary = _summarize_crit_group(bag, c_fallback, min_hits=min_hits)
+        summary = _summarize_crit_group(bag, c_fallback, min_hits=min_hits, coef=crit_coef)
         by_sid: dict[int, list[dict]] = defaultdict(list)
         for h in bag:
             if h["sid"] is not None:
                 by_sid[h["sid"]].append(h)
         skill_breakdown = []
         for sid, sub in sorted(by_sid.items(), key=lambda kv: -len(kv[1]))[:6]:
-            ss = _summarize_crit_group(sub, c_fallback, min_hits=min_hits)
+            ss = _summarize_crit_group(sub, c_fallback, min_hits=min_hits, coef=crit_coef)
             skill_breakdown.append({"skill_id": sid, "n": ss["n"], "crits": ss["crits"], "rate": ss["rate"], "R_est": ss["R_est"]})
         monster_crit.append({"temple": temple, "name": nm, **summary, "by_skill": skill_breakdown})
 
     monster_tier_crit = []
     for (temple, nm, cls_id, lv_hp), bag in sorted(bags_by_tier.items(), key=lambda kv: (str(kv[0][0]), str(kv[0][1]), str(kv[0][2]), str(kv[0][3]))):
-        summary = _summarize_crit_group(bag, c_fallback, min_hits=min_hits)
+        summary = _summarize_crit_group(bag, c_fallback, min_hits=min_hits, coef=crit_coef)
         monster_tier_crit.append({"temple": temple, "name": nm, "class_id": cls_id, "level_hp": lv_hp, **summary})
 
     # 3. Monster normal attack (`skill_id == 3000`) quadratic inversion (`monster_aa`)
@@ -670,7 +751,14 @@ def summarize_jsonl(
     overall_n = len(outgoing_shentong_hits)
     overall_crits = sum(1 for h in outgoing_shentong_hits if h["crit"])
     overall_rate, overall_lo, overall_hi = wilson(overall_crits, overall_n)
-    overall_resist = invert_resist(c_fallback, overall_rate)
+    overall_resist = invert_resist(
+        c_fallback,
+        overall_rate,
+        float(crit_coef.get("p", P)),
+        float(crit_coef.get("q", Q)),
+        float(crit_coef.get("lo", CRIT_LO)),
+        float(crit_coef.get("hi", CRIT_HI)),
+    )
     damages = [h["dmg"] for h in outgoing_shentong_hits if h["dmg"] > 0]
 
     warnings: list[str] = []
@@ -688,6 +776,13 @@ def summarize_jsonl(
             unique_monsters[m_rid] = {"name": m_data.get("name"), "class_id": m_data.get("class_id"), "level_hp": m_data.get("level_hp")}
 
     return {
+        "experimental": True,
+        "evidence_class": {
+            "hit_counts": "A",
+            "crit_coefficients": crit_coef.get("evidence_class"),
+            "resist_and_attack_inversion": "D",
+        },
+        "crit_coefficients": crit_coef,
         "evidence": "capture_sample",
         "scene_check": {
             "is_mijing": True,
@@ -726,7 +821,7 @@ def summarize_jsonl(
         "crit_rate": overall_rate,
         "crit_rate_ci": [overall_lo, overall_hi],
         "resist_estimate": overall_resist,
-        "resist_cap": resist_cap(c_fallback),
+        "resist_cap": resist_cap(c_fallback, float(crit_coef.get("p", P)), float(crit_coef.get("q", Q))),
         "damage_median": _median(damages),
         "hypothesis": True,
         "credibility": build_credibility(

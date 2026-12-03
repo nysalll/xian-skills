@@ -20,7 +20,8 @@
    - 工具会自动将两者归一化为逻辑表名 `reward_part2.lua`、`dress_new_part2.lua` 配对比较，并记入 `summary.suffix_renamed_pairs`，绝不误报整表删增。
 2. **`*_partN` 分片组自动合并后再做键值 Diff**：
    - 在 `reward_part1..40`、`dress_new_part1..6`、`inner_skill_levels_part1..N` 等分片表中，向第 11 卷插入 2 条新活动奖励会导致第 11～40 卷末尾记录依次向后顺延平移！
-   - 若逐卷对比会误报上千条旧奖励被删除又新增；`xian updates records` 先将同组全部分片合并为单一主键字典再做 Diff，精准输出全表真实净增、净删与字段变更记录。
+   - 若逐卷对比，分卷平移会看起来像大量删除又新增。`xian updates records` 先把同组全部分片按主键合并再比较。
+   - 同一个主键若在多个分片里的值不一样，结果是 `shard_conflict`，并列出冲突主键。后一个分片的值只用于继续比较，不能把它当成已经核对过的净变更。看到 `shard_conflict` 或 `shard_conflict_ids` 时，要打开对应分片，不能只报新增和删除条数。
 
 ## 4. 非配置 Lua 业务逻辑代码审计（`xian updates logic-diff`）
 

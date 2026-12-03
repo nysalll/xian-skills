@@ -1,16 +1,23 @@
 ---
 name: xian-research
 description: >-
-  研究《一念逍遥》秘境科学反推、刷怪效率模拟、PVP 完整伤害流水线、神通倍率组装与词条生效证明，严格区分客户端模型与服务端结算。
-  当用户要分析战斗公式、词条生效范围、秘境怪物数值、神通功法或培养边际收益时使用。
+  研究《一念逍遥》的配置、战斗代码和授权抓包。默认从当前版本的表和 Lua 取证。
+  伤害估算、会抗反解和刷怪草图是实验命令，不能当成已经证实的服务器规则。
+  当用户要查技能、词条、秘境样本或版本里的战斗配置时使用。
 ---
 
 # xian-research
 
-动手前按问题类型阅读对应领域手册：
-- 战斗公式、12 独立乘区与神通倍率组装：[references/combat-formula-framework.md](references/combat-formula-framework.md)
-- 词条/属性生效四步证明链与边际价值折算：[references/affix-scope-verification.md](references/affix-scope-verification.md)
-- 秘境抓包科学反推口径与刷怪模拟：[references/mijing-and-simulation-guide.md](references/mijing-and-simulation-guide.md)
+默认路径是查当前客户端，不是先跑实验公式。
+
+1. 用 `xian query`、`xian search`、`xian lua extract-fn` 找到表记录和函数。
+2. 引用时写上渠道、版本、`表:主键:字段` 或 `文件:函数:行号`。
+3. 只有用户要做数值估算时，才使用下面的实验命令。引用输出前先读 `experimental` 和 `evidence_class`。`D` 类结果不能写成游戏规则。
+
+需要公式或样本口径时再读：
+- [references/combat-formula-framework.md](references/combat-formula-framework.md)
+- [references/affix-scope-verification.md](references/affix-scope-verification.md)
+- [references/mijing-and-simulation-guide.md](references/mijing-and-simulation-guide.md)
 
 ## CLI 调用入口
 
@@ -20,22 +27,28 @@ description: >-
 - **Windows CMD**：`"%USERPROFILE%\.xian-skills\bin\xian.cmd" <子命令>`（自定义 `XIAN_HOME` 时用 `"%XIAN_HOME%\bin\xian.cmd"`）
 - **Git Bash / POSIX sh**：`"${XIAN_HOME:-$HOME/.xian-skills}/bin/xian" <子命令>`
 
-## 开放式深度研究规程
+## 取证
 
-1. **证据包与配置溯源**：
-   - 运行 `xian research run --question "<原问题>" --catalog <索引目录> [--lua-root <源码目录>] --json` 自动检索高相关配置表、采样记录、跨表语义引用与代码片段，生成 `evidence_bundle.json`。
-   - 回答“某词条对小世界/仙术/灵兽生不生效”时，必须走完 **`载体表 -> affix/status -> attrib (entity_group/分类) -> helper_tip + Lua 源码 (extract-fn)`** 四步闭合证明链，绝不凭中文名猜测。
-2. **PVP 伤害流水线、神通倍率组装与边际对比**：
-   ```text
-   xian research pvp --attack 8000000 --defense 5000000 --hitrate 600000 --dodge 400000 --crit 1200000 --crit-resist 800000 --my-dim 200 --op-dim 100 --dmg-bonus 140 --op-dmg-reduce 120 --tables <导表目录> --skill-id 5119 --skill-level 80 --addition-rank 2 --user-rank 17 --json
-   ```
-   - 比较两种培养方案（如“加穿甲 vs 加增伤”、“古宝升星 vs 注灵”）时，代入相同基准面板分别计算 `expected_damage_per_cast` 与单位成本边际提升率，不要用虚战评分表 `capacity_calc` 替代实战收益。
-3. **秘境抓包科学反推与刷怪离散模拟**：
-   ```text
-   xian research mijing --jsonl <cap.jsonl或目录> [--tables <导表目录>] --json
-   xian research sim-farm --monster-hp 273833445 --dps 120000000 --aoe-targets 4 --spawn-capacity 6 --respawn-interval 5 --json
-   ```
-   - `mijing` 按 `(秘境, 怪物名, class_id, 气血档)` 分组。加载了技能表时只统计 `shentong`，并默认跳过 `4700`/`5900`（这条跳过规则要在报告里写明版本边界）。会抗和物攻是统计反解，不是服务端面板。带切磋镜像标记的记录会被拒绝。玩家 RID 默认掩码。输出里的 `credibility` 写了哪些数是计数、哪些是模型。
-4. **自定义验算脚本**：复杂机制模拟统一运行 `xian research init-script --name <专题名>`，在研究目录 `outputs/` 内编写可复现脚本，严禁将个人角色面板或特定版本答案硬编码进公共技能。
+```text
+xian research run --question "<原问题>" --catalog <索引目录> [--lua-root <源码目录>] --json
+```
+
+`run` 只收集候选表、样例行和代码片段，不回答机制对错。词条是否生效，要自己走完载体、affix 或 status、attrib、说明文本和 Lua。缺任何一步就写「当前无法判断」。
+
+## 实验命令
+
+这些命令的数字是估算。没有面板或样本时不要比较谁更强。
+
+```text
+xian research pvp --attack <攻击> --defense <防御> --tables <导表目录> --coefs <calc.lua.json> --skill-id <ID> --json
+xian research mijing --jsonl <cap.jsonl> --tables <导表目录> --json
+xian research sim-farm --monster-hp <气血> --dps <秒伤> --spawn-capacity <容量> --respawn-interval <秒> --json
+```
+
+- `pvp`：命中和会心系数在传入 `calc.lua.json` 时来自该表。二次曲线、30% 下限和分类连乘是假设，输出里 `quadratic_floor_and_multiplier_product` 为 `D`。
+- `mijing`：分组、命中数、暴击数是计数。会抗和物攻是反解。传入导表目录时会读取其中的 `calc.lua.json`；没有这张表就用内置系数，并在 `crit_coefficients.source` 写明。镜像标记的记录会被拒绝。玩家标识默认掩码。
+- `sim-farm`：只按参数做时间步。它不读刷怪表。
+
+复杂估算用 `xian research init-script --name <专题名>` 写在研究目录里，不要把某次角色面板写进技能。
 
 进程动态模块探测仅限在用户明确同意后运行 `xian runtime probe --yes [--pid <PID>]`；所有结论须按四级证据分层输出并保留可信度边界说明。

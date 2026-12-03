@@ -10,6 +10,7 @@ from pathlib import Path
 from xian_skills.capture.battles import extract_combat_battles
 from xian_skills.cli.main import main as cli_main
 from xian_skills.config.model import load_config
+from xian_skills.research.mijing import load_crit_coefficients
 from xian_skills.research.pvp import (
     assemble_skill_multiplier,
     compare_builds,
@@ -108,6 +109,32 @@ class PvpPipelineAndSkillAssemblyTests(unittest.TestCase):
 
             ev = evaluate({"attack": 1000, "defense": 500, "tables_dir": str(tdir), "skill_id": 5119, "skill_level": 50, "addition_rank": 2, "user_rank": 13})
             self.assertAlmostEqual(ev["damage_pipeline"]["skill_final_multiplier"], 8.775, places=5)
+            self.assertTrue(ev["experimental"])
+            self.assertEqual(ev["evidence_class"]["quadratic_floor_and_multiplier_product"], "D")
+
+    def test_mijing_reads_calc_coefficients_instead_of_only_builtins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tab = Path(tmp)
+            (tab / "calc.lua.json").write_text(
+                json.dumps(
+                    {
+                        "data": {
+                            "crit_coefficient_p": {"value": 0.5},
+                            "crit_coefficient_q": {"value": 0.2},
+                            "crit_range": {"value": [2, 40]},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            coef = load_crit_coefficients(tab)
+            self.assertEqual(coef["evidence_class"], "A")
+            self.assertEqual(coef["p"], 0.5)
+            self.assertEqual(coef["q"], 0.2)
+            self.assertAlmostEqual(coef["lo"], 0.02)
+            self.assertAlmostEqual(coef["hi"], 0.40)
+            builtin = load_crit_coefficients(None)
+            self.assertEqual(builtin["source"], "builtin_default")
 
 
 class SimFarmAndCaptureBattlesTests(unittest.TestCase):

@@ -307,21 +307,34 @@ def export_tree(
         workers = min(8, max(2, os.cpu_count() or 4))
 
     candidates, dir_non_config_skipped = _discover_export_candidates(src, include_non_config)
-    seen_rel: dict[str, Path] = {}
+    seen_rel: dict[str, tuple[Path, str]] = {}
     unique_candidates: list[tuple[Path, str, str]] = []
     logical_collisions: list[dict] = []
     for lua_path, rel_json, arch in candidates:
         previous = seen_rel.get(rel_json)
         if previous is not None:
+            prev_path, prev_arch = previous
+            prev_size = prev_path.stat().st_size if prev_path.is_file() else 0
+            new_size = lua_path.stat().st_size if lua_path.is_file() else 0
+            if new_size > prev_size:
+                kept_path, skipped_path, kept_arch = lua_path, prev_path, arch
+                seen_rel[rel_json] = (lua_path, arch)
+                unique_candidates = [item for item in unique_candidates if item[1] != rel_json]
+                unique_candidates.append((lua_path, rel_json, arch))
+            else:
+                kept_path, skipped_path, kept_arch = prev_path, lua_path, prev_arch
             logical_collisions.append(
                 {
                     "rel": rel_json,
-                    "kept": str(previous),
-                    "skipped": str(lua_path),
+                    "kept": str(kept_path),
+                    "skipped": str(skipped_path),
+                    "kept_bytes": kept_path.stat().st_size if kept_path.is_file() else 0,
+                    "skipped_bytes": skipped_path.stat().st_size if skipped_path.is_file() else 0,
+                    "kept_arch": kept_arch,
                 }
             )
             continue
-        seen_rel[rel_json] = lua_path
+        seen_rel[rel_json] = (lua_path, arch)
         unique_candidates.append((lua_path, rel_json, arch))
     candidates = unique_candidates
     cache_file = dest / ".tables_cache.json"
@@ -507,6 +520,9 @@ def export_tree(
         "fail": fail,
         "logical_collisions": len(logical_collisions),
         "logical_collision_sample": logical_collisions[:10],
+        "dropped_larger_count": sum(
+            1 for item in logical_collisions if int(item.get("skipped_bytes") or 0) > int(item.get("kept_bytes") or 0)
+        ),
         "parser_version": TABLE_PARSER_VERSION,
         "pipeline_version": EXPORT_PIPELINE_VERSION,
         "completeness_note": (

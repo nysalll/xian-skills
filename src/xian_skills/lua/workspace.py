@@ -164,6 +164,7 @@ def unpack_dual_arch_bytecode(
         "lua32_failed_bundles": [],
         "lj_count": 0,
         "plaintext_count": 0,
+        "lua64_content_conflicts": [],
     }
 
     # Pass 1: Authoritative Lua64 (`hotfix` bundles sorted before `apk_base` bundles)
@@ -182,24 +183,46 @@ def unpack_dual_arch_bytecode(
             info = parse_lj_header(decoded)
             ident = normalize_lua_identity(info, aname)
             lkey = ident["logical_rel"].lower()
+            bc_sha = hashlib.sha256(decoded).hexdigest()
+            rel_posix = ident["logical_rel"]
+            record_key = lkey
             if lkey in chosen_records:
-                existing_origin = chosen_records[lkey]["origin"]
-                # If hotfix already supplied this logical script, drop the stale APK repackaged copy!
-                if existing_origin == "hotfix" and bdesc["origin"] == "apk_base":
+                existing = chosen_records[lkey]
+                # Hotfix already supplied this logical script: drop the stale APK copy.
+                if existing["origin"] == "hotfix" and bdesc["origin"] == "apk_base":
                     stats["lua64_apk_overridden_by_hotfix_script"] += 1
                     continue
-                # Same-origin collision (rare): disambiguate filename
-                rel_posix = f"{ident['rel_dir']}/{sanitize(ident['logical_leaf'][:-4] + '__' + Path(bdesc['name']).stem)}.lua"
-            else:
-                rel_posix = ident["logical_rel"]
+                if existing["sha256"] == bc_sha:
+                    stats["lua64_identical_duplicates_dropped"] = stats.get("lua64_identical_duplicates_dropped", 0) + 1
+                    continue
+                # Same logical name, different bytes. Keep the larger body on the canonical path.
+                sibling_rel = f"{ident['rel_dir']}/{sanitize(ident['logical_leaf'][:-4] + '__' + Path(bdesc['name']).stem)}.lua"
+                new_is_larger = len(decoded) > int(existing["size"])
+                if new_is_larger:
+                    old_rel = existing["rel"]
+                    expected_files[sibling_rel] = expected_files.pop(old_rel)
+                    existing["rel"] = sibling_rel
+                    chosen_records[f"{lkey}#{existing['bundle']}"] = existing
+                    rel_posix = ident["logical_rel"]
+                else:
+                    rel_posix = sibling_rel
+                    record_key = f"{lkey}#{bdesc['name']}"
+                stats["lua64_content_conflicts"].append(
+                    {
+                        "logical_rel": ident["logical_rel"],
+                        "kept_bundle": bdesc["name"] if new_is_larger else existing["bundle"],
+                        "kept_size": len(decoded) if new_is_larger else existing["size"],
+                        "other_bundle": existing["bundle"] if new_is_larger else bdesc["name"],
+                        "other_size": existing["size"] if new_is_larger else len(decoded),
+                    }
+                )
 
             lua64_logical_set.add(lkey)
             is_lj = decoded.startswith(b"\x1bLJ")
             stats["lua64_kept"] += 1
             stats["lj_count" if is_lj else "plaintext_count"] += 1
-            bc_sha = hashlib.sha256(decoded).hexdigest()
             expected_files[rel_posix] = decoded
-            chosen_records[lkey if lkey not in chosen_records else f"{lkey}#{bdesc['name']}"] = {
+            chosen_records[record_key] = {
                 "rel": rel_posix,
                 "logical_rel": ident["logical_rel"],
                 "module": ident["module"],
@@ -444,10 +467,14 @@ def build_lua_workspace(
     unpack_failures = int(unpack_res["stats"].get("lua64_bundle_failures") or 0) + int(unpack_res["stats"].get("lua32_bundle_failures") or 0)
     if unpack_failures:
         warnings.append(f"有 {unpack_failures} 个 Lua 包解包失败，本次结果不能标成完整客户端。")
-    if tab_res.get("logical_collisions"):
+    conflicts = unpack_res["stats"].get("lua64_content_conflicts") or []
+    if conflicts:
         warnings.append(
-            f"有 {tab_res['logical_collisions']} 个配置脚本归一化后撞了同一个表名，后一个未写入，避免静默覆盖。"
+            f"有 {len(conflicts)} 个逻辑名对应两份不同字节码，已保留较大的那一份，较小的一份未作为该表导出。"
         )
+    dropped_larger = int(tab_res.get("dropped_larger_count") or 0)
+    if dropped_larger:
+        warnings.append(f"有 {dropped_larger} 个较大的同名脚本没有被导出，本次结果不完整。")
     if dec_res.get("fail", 0) > 0:
         warnings.append(f"存在 {dec_res['fail']} 个字节码文件反编译失败，详见 {src_dir / 'decompile_failures.json'}。")
 
@@ -456,7 +483,7 @@ def build_lua_workspace(
             dec_res.get("fail", 0) == 0
             and tab_res.get("fail", 0) == 0
             and unpack_failures == 0
-            and not tab_res.get("logical_collisions")
+            and dropped_larger == 0
         ),
         "channel": channel,
         "version": final_version,

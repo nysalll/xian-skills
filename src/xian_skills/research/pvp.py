@@ -408,6 +408,12 @@ def evaluate(values: dict, coefs: dict | None = None) -> dict:
         }
 
     loaded_bits = int(bool(coefs)) + int(skill_assembly is not None)
+    result["experimental"] = True
+    result["evidence_class"] = {
+        "rate_coefficients": "A" if coefs else "builtin_default",
+        "quadratic_floor_and_multiplier_product": "D",
+        "note": "期望伤害是实验估算，不是服务端结算，也不是客户端 receive_damage 里重新计算的结果。",
+    }
     result["credibility"] = build_credibility(
         data_completeness="partial" if loaded_bits else "defaults_only",
         evidence_sources=(skill_assembly["sources"] if skill_assembly else []),

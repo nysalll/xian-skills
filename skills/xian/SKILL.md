@@ -53,7 +53,7 @@ description: >-
 | 双位宽解包、增量反编译、`config_lua` 导表与代码探针 | `xian-lua` |
 | 授权抓包、对时上行解密、切磋拆场与面板快照提取 | `xian-capture` |
 | 按 `assets_manifest` 精准定位 `.unity3d` 并无覆盖导出资源 | `xian-assets` |
-| 秘境科学反推、刷怪模拟、PVP 完整流水线、神通组装与词条证明 | `xian-research` |
+| 查战斗配置、词条和授权抓包。伤害估算与会抗反解是实验命令 | `xian-research` |
 | 外键奖励展开、证道 `no_public` 排期、保底期望与触发礼包拆解 | `xian-events` |
 | 后缀漂移配对、`*_partN` 分片合表对比與非配置 Lua 逻辑 diff | `xian-updates` |
 

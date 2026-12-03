@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Alpha 玩家试用与反馈指南
+    url: https://github.com/nysalll/xian-skills/blob/main/docs/alpha-test.md
+    about: 查看 v0.2.0-alpha.1 安装步骤、研究测试题目与脱敏反馈说明

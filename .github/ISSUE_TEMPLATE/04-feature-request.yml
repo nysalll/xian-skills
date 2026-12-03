@@ -1,0 +1,34 @@
+name: 功能建议
+description: 针对通用数据检索、多平台/多模拟器适配、研究辅助工具或文档体验的改进建议
+title: "[建议] "
+labels: ["alpha-feedback", "enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **项目边界说明**：`xian-skills` 聚焦于通用本机数据研究工具链与开放式 AI 辅助工作流，不内置养成强弱排名、氪金推荐或特定单期活动的定性攻略结论。请勿在建议中上传个人账号信息、完整客户端资产或私有抓包。
+
+  - type: input
+    id: version_env
+    attributes:
+      label: 当前使用的版本与环境（可选）
+      description: `xian --version`、操作系统、常用模拟器与 AI 客户端
+      placeholder: "0.2.0a1 / Windows 11 / MuMu 12 / Claude Code"
+    validations:
+      required: false
+
+  - type: textarea
+    id: background
+    attributes:
+      label: 研究场景或当前痛点
+      description: 你在用 `xian-skills` 开展哪类研究任务时感到不便？
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的新增能力或改进方式
+      description: 描述你希望增加的 CLI 选项、检索方式、平台兼容或工作流优化
+    validations:
+      required: true

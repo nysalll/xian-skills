@@ -1,0 +1,55 @@
+name: 安装与环境问题
+description: Python 环境、跨 Shell 启动器、模拟器发现、ADB 连接、18 平台技能安装或 MCP 配置问题
+title: "[安装/环境] "
+labels: ["alpha-feedback", "setup"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **隐私与安全提醒**：请**不要**上传个人账号信息、角色 RID / 昵称、完整游戏客户端文件或私有抓包（`.pcap` / `cap.jsonl`）。粘贴终端输出前请将本机个人用户名路径替换为 `<USER>`。
+
+  - type: input
+    id: version
+    attributes:
+      label: xian-skills 版本
+      description: 运行 `.\.venv\Scripts\xian.exe --version` 的输出
+      placeholder: "0.2.0a1 (v0.2.0-alpha.1)"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: 操作系统、Python、模拟器与 AI 客户端
+      description: 请写明 Windows 版本、Python 版本、使用的安卓模拟器品牌与版本（无则填无）、AI 客户端名称与版本
+      placeholder: "Windows 11 23H2 / Python 3.12 / 雷电模拟器 9 / Cursor"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 实际遇到的问题
+      description: 描述哪一步失败或表现不符合预期（如 install.ps1 报错、启动器失效、模拟器未识别、技能未出现在客户端等）
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤与执行的命令
+      description: 列出你依次执行的命令
+      placeholder: |
+        1. powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
+        2. .\.venv\Scripts\xian.exe doctor
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 脱敏诊断输出
+      description: 请贴出 `xian doctor`、`xian emulators`、`xian devices` 或报错原文（务必隐去个人用户名路径）
+      render: text
+    validations:
+      required: true

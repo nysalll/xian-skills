@@ -1,29 +1,35 @@
 # xian-skills
 
-面向《一念逍遥》玩家的本机游戏数据研究工具与跨平台 AI Agent 技能集（当前版本：`0.1.2` / `v0.1.2-alpha`）。
+面向《一念逍遥》玩家的开放式 AI 辅助本机游戏数据研究工具与跨平台 Agent 技能集（当前预发布版本：`v0.2.0-alpha.1` / Python 包版本 `0.2.0a1`）。
 
-`xian-skills` 在玩家自己的 Windows 电脑上运行：连接本机主流安卓模拟器（如 MuMu 12、雷电、夜神、蓝叠、逍遥、腾讯手游助手/应用宝电脑版）或标准 ADB 设备，识别自己安装的正式服或证道服客户端、提取与增量管理快照、解密并导出配置表、检索道具与神通数值、对比版本差异、拆解活动奖励与消耗、导出贴图/模型/音频/视频，并在用户授权后录制本机会话流量辅助秘境与切磋机制研究。
+`xian-skills` 在玩家自己的 Windows 电脑上本地运行，协助你或你的 AI Agent 连接本机安卓模拟器 / 标准 ADB 设备、管理正式服（`com.leiting.xian`）与证道服（`com.leiting.m71`）客户端数据、合并 APK 底包与热更资源、解密并反编译 Lua 脚本、导出配置表与构建全量索引、检索配置与业务代码、开展跨表数据关联与版本差异分析、按清单定位与无覆盖导出客户端资源，并在用户授权后解析本机会话抓包或运行带假设标注的数学统计与估算模型。
 
-本仓库不包含游戏客户端、账号凭据、会话抓包或未授权的第三方二进制工具，`xian` 工具链本身也不会向任何外部服务器上传玩家数据。
-
-当前是 **Alpha**。已用一份正式服和一份证道服客户端跑通过双源解包、反编译和导表。伤害估算、会抗反解、保底抽数和刷怪草图是实验计算，输出里的 `experimental` 为真时不要写成服务器结果。尚未在全部模拟器品牌和全部 AI 客户端界面里实测。给其他玩家试用的步骤和反馈表在 [docs/alpha-test.md](docs/alpha-test.md)。
+> **项目定位与证据边界**
+> - 本项目交付**通用数据研究工具链与 AI 自主研究工作流**，**不提供**作者个人研究报告、养成强弱排名、氪金推荐或未经验证的游戏机制结论。
+> - 客户端配置表与反编译 Lua 源码仅反映客户端本地展示、状态机与本地校验逻辑，**不等同于服务端实际结算逻辑**。
+> - 实验研究模型（如期望伤害连乘、秘境会抗与物攻反解、活动保底抽数估算、刷怪时间步草图）均显式标注假设、适用条件与证据等级（`experimental: true`），不可当作已被证实的服务端规则。
+> - 本项目当前处于公开 **Alpha（Pre-release）** 阶段，不声称能够准确解析所有游戏机制，也不声称与任何个人研究工作区完全等效。
+> - 仓库不包含任何游戏客户端资产、账号凭据、会话抓包或未授权第三方二进制程序，`xian` CLI 本身不会向任何外部服务器上传玩家数据。普通玩家试用指南与反馈入口见 [docs/alpha-test.md](docs/alpha-test.md)。
 
 ---
 
-## 1. 可以完成哪些研究任务
+## 1. 核心交付能力
 
-- **客户端双源同步与快照完整性校验**：支持 MuMu（12 / X / 6）、雷电（3 / 4 / 9 / 14）、夜神（32 / 64 位）、蓝叠（4 / 5 / Hyper-V 国际版与国内版）、逍遥（MEmu）、腾讯手游助手（GameLoop）、应用宝电脑版及通用标准 ADB 设备（详见 [docs/emulators.md](docs/emulators.md)），自动识别正式服（`com.leiting.xian`）与证道服（`com.leiting.m71`），自动合并 APK 底包（`assets/`）与外部热更目录（`files/`），按内容寻址保存不可覆盖快照并提供 `client inspect` 完整性校验。
-- **Lua 双位宽标准管线与代码探针**：通过 `xian lua build` 一键执行“`Lua64` 全量 + `Lua32` 独有分片差集补全”、增量反编译缓存、仅导 `config_lua` 配置表与全字段/行号索引；提供未反编译字节码搜索（`bc-grep`）、大文件函数切片（`extract-fn`）、带行号与内嵌换行切分的全文搜索（`search`）及跨表引用追踪（`query --link`）。
-- **版本更新与跨渠道对比**：配对导出文件名后缀，并把 `*_partN` 合成一张表再比主键，避免分卷平移被看成整表删增。同一主键在多个分片里值不一致时会标成冲突，而不是给一个干净的净变更。`updates logic-diff` 比较 `managers/`、`window/` 等非配置 Lua。
-- **活动与礼包配置**：合并 `reward_part*` 与道具名，按期次分开，区分正式排期和 `*_no_public`，并把奖励分成固定、权重、自选和分段。保底数字是数学模型，不是某期活动已经被证明的服务器规则。限时礼包看 `time_gift_pack` 里实际写的字段。
-- **清单精准定位与无覆盖资源导出**：通过 `assets locate` 解析 `assets_manifest.json` 精准定位 `.unity3d` 包，支持贴图、Sprite、网格、Prefab 层级树（`hierarchy`）、序列化树（`typetree`）、CRI 音频与 USM 视频无覆盖导出。
-- **本机抓包与研究计算**：用户明确同意后才录流量。`capture battles` 按帧里的下标切场并脱敏。`research mijing` 统计分组气血和神通暴击，会抗与物攻是反解模型。`research sim-farm` 只按传入参数做时间步草图。`research pvp` 用配置里的系数和技能字段组装一个期望伤害模型，不代替服务器结算。输出里的 `credibility` 写了哪些是计数、哪些是假设。
+- **客户端数据获取与管理**：支持 MuMu（12 / X / 6）、雷电（3 / 4 / 9 / 14）、夜神（32 / 64 位）、蓝叠（4 / 5 / Hyper-V 国际版与国内版）、逍遥（MEmu）、腾讯手游助手（GameLoop）、应用宝电脑版及通用标准 ADB 设备（详见 [docs/emulators.md](docs/emulators.md)），识别正式服与证道服版本，按内容寻址保存不可覆盖历史快照，并提供 `client inspect` 完整性核验。
+- **APK 底包和热更资源合并**：`client sync` 与双源 `client import-dir` 自动拉取并合并 APK 底包（`assets/`）与外部热更目录（`files/`），热更文件严格优先于同名底包文件，单目录缺失底包时明确标记 `incomplete: true`。
+- **Lua 解析、反编译、导表和索引**：`xian lua build` 一键执行 `Lua64` 全量解包 + `Lua32` 独有分片差集补全、按逻辑身份去重（同名异内容冲突记录告警并保留较大正文）、增量反编译缓存、严格隔离仅导出 `config_lua` 配置表，并构建全行字段并集 `master_index.json`、带起止行号的 `function_index.json` 与 `catalog.json`。
+- **配置表与业务代码检索**：支持自然语言关键词目录检索（`query --catalog`）、全字段与函数索引查询（`query --index`）、单表条件过滤（`query --table`）、未反编译字节码常量搜索（`lua bc-grep`）、大型 Lua 文件按函数或行号切片（`lua extract-fn`）以及带行号和上下文的全文检索（`search`）。
+- **跨表数据关联**：`xian query --link` 支持对嵌套字典与列表递归追踪外键，区分具备明确 ID/图标/奖励/消耗语义的引用（`semantic_reference`）与仅数值相等的候选匹配（`value_match`）。
+- **版本差异研究**：支持后缀漂移自动配对与 `*_partN` 分片合表主键对比（`updates records`），消除分卷顺延导致的假删增；跨分片同主键数值冲突显式标记 `shard_conflict`；同时提供非配置业务代码差异对比（`updates logic-diff`）与综合更新报告（`updates report`）。
+- **资源定位与防覆盖导出**：`assets locate` 解析 `assets_manifest.json` 按逻辑路径反查所属 `.unity3d` 包，支持贴图、Sprite、网格、Prefab 层级树（`hierarchy`）、序列化树（`typetree`）、CRI 音频与 USM 视频的无覆盖防冲突导出（`assets export`）。
+- **通用数学、统计及数据分析工具**：提供结构化活动外键合并与奖励分桶解析（`events analyze`）、用户授权下的本机抓包切场与默认脱敏（`capture battles`）、秘境怪物分组气血统计与神通暴击筛选（`research mijing`）、带客户端系数读取的期望伤害估算（`research pvp`）及参数化刷怪时间步草图（`research sim-farm`），所有输出统一携带 `credibility` 证据分级与局限说明。
+- **面向 AI Agent 的自主研究工作流**：9 个遵循开放标准的 `SKILL.md` 与 11 份通用领域技术参考手册（`skills/*/references/`），引导 AI Agent 先查本地证据、核对代码消费者、区分客观事实与估算假设。
 
 ---
 
 ## 2. 支持的 AI Agent 平台（18 个平台）
 
-统一执行入口为 `xian` CLI（Windows 固定启动器位于 `%USERPROFILE%\.xian-skills\bin\xian.ps1` / `xian.cmd` / `xian`，原生兼容中文用户名、空格路径、PowerShell、CMD 与 Git Bash）。源码位于 `skills/` 的 9 个标准技能支持分发到 **18 个主流国内外 AI 编程与桌面 Agent 平台**：
+统一执行入口为 `xian` CLI（Windows 固定启动器位于 `%USERPROFILE%\.xian-skills\bin\xian.ps1` / `xian.cmd` / `xian`，兼容中文用户名、空格路径、PowerShell、CMD 与 Git Bash）。源码位于 `skills/` 的 9 个技能及全部 `references/` 参考文档支持分发到 **18 个主流国内外 AI 编程与桌面 Agent 平台**：
 
 | 生态 / 厂商 | 平台 ID | 支持的产品形态 | 安装位置或接入产物 | 本机执行说明 |
 | --- | --- | --- | --- | --- |
@@ -37,222 +43,249 @@
 | OpenAI / Cursor / AWS | `codex` / `cursor` / `kiro` | OpenAI Codex / Cursor IDE & CLI / AWS Kiro IDE & CLI | `.agents/skills/`（Codex）、`.cursor/skills/`（Cursor）、`.kiro/skills/`（Kiro） | 原生本机命令执行 |
 | Anthropic | `claude-code` / `claude-desktop` | Claude Code CLI & 本地 Code 页 / Claude Desktop Windows | `.claude/skills/`（Claude Code）；`dist/claude-desktop/<skill>.zip` + 本地只读 MCP（`xian mcp-serve`） | 完整 CLI 用 `claude-code`；Chat 可连本地只读 MCP |
 
-> **说明**：GLM Coding Plan、火山方舟 Coding Plan 等属于模型 API 订阅服务，直接配置在上述宿主客户端（如 ZCode、TRAE、Claude Code、Cursor 等）中使用，无需单独平台目录。完整路径优先级、环境变量覆盖、自动检测与排障详见 [docs/platforms.md](docs/platforms.md)。`xian install` 输出中的 `invocation_verified` 默认为 `false`（文件安装成功不冒充客户端 UI 实测通过）。
+> **说明**：GLM Coding Plan、火山方舟 Coding Plan 等属于模型 API 订阅服务，直接配置在上述宿主客户端（如 ZCode、TRAE、Claude Code、Cursor 等）中使用即可。路径优先级、环境变量覆盖与自动检测详见 [docs/platforms.md](docs/platforms.md)。`xian install` 输出中的 `invocation_verified` 默认为 `false`（目录复制或打包成功不代表已在全部客户端 UI 中逐一点测触发）。
 
 ---
 
-## 3. 让 AI 从 GitHub 自动安装（推荐）
+## 3. 安装、升级与数据准备完整指南
 
-你可以直接把下面这段话复制给你的任意本地 AI Agent（如 Qoder、TRAE、通义灵码、CodeBuddy、WorkBuddy、ZCode、Cursor、Claude Code、Codex、Gemini CLI、Antigravity、Kimi Code、Kiro 等）：
+### 推荐运行环境
+
+- **操作系统**：Windows 10 / Windows 11（64 位，完整支持中文用户名与含空格路径）
+- **Python**：Python 3.10 或更高版本（官方安装包：`https://www.python.org/downloads/windows/`，安装时勾选 `Add python.exe to PATH`）
+- **安卓模拟器或客户端文件**：在模拟器中安装官方《一念逍遥》正式服或证道服并完成登录热更（只装一个渠道完全正常），或准备本机已有的 APK 安装包与外部 `files` 热更目录。
+
+### 3.1 新用户首次安装
+
+你可以把下面这段话直接发给本地 AI Agent 自动完成初始化，也可以在 PowerShell 中手动按序执行：
 
 ```text
-请帮我在当前 Windows 电脑上从 https://github.com/nysalll/xian-skills.git 克隆 xian-skills 仓库，先阅读 README.md、docs/platforms.md、docs/emulators.md 和 docs/privacy.md，识别你当前所在的 AI 客户端平台 ID（可通过运行 xian platforms --detect 对照确认），然后运行 installers\windows\install.ps1 -Platform <当前平台ID> 完成虚拟环境、固定启动器与对应平台技能初始化（不要修改我的系统 PATH，未要求全局安装时不要加 -User），接着依次执行 xian doctor、xian emulators、xian init、xian verify 和 xian status，最后用通俗的话告诉我当前电脑、安卓模拟器、正式服/证道服客户端以及各项研究功能的状态。检查环境、读取版本和运行测试不算授权同意；未经我明确同意，不要执行任何带 --yes 的整包同步、下载反编译器、抓包或进程探测。
+请帮我在当前 Windows 电脑上从 https://github.com/nysalll/xian-skills.git 克隆 xian-skills 仓库，先阅读 README.md、docs/platforms.md、docs/emulators.md 和 docs/privacy.md，识别你当前所在的 AI 客户端平台 ID（可运行 xian platforms --detect 对照确认），然后运行 installers\windows\install.ps1 -Platform <当前平台ID> 完成虚拟环境、固定启动器与对应平台技能初始化（不要修改我的系统 PATH，未要求全局安装时不要加 -User），接着依次执行 xian doctor、xian emulators、xian init、xian verify 和 xian status，如实告诉我当前环境、模拟器和研究功能状态。未经我明确同意，不要执行任何带 --yes 的客户端同步、下载反编译器、抓包或进程探测。
 ```
 
-### 给 Agent 的标准安装顺序
-
-当你在用户的 Windows 电脑上执行安装时，请按顺序执行，不要跳过检查：
-
-1. 阅读本文件、`docs/platforms.md` 和 `docs/privacy.md`。
-2. 运行 Windows 安装脚本（默认非侵入：仅创建仓库 `.venv`、生成 `%USERPROFILE%\.xian-skills\bin\` 跨 Shell 启动器，并按 `--platform auto` 向本机已检测到的客户端或共享 `.agents/skills/` 安装项目级技能；也可先加 `-DryRun` 预览）：
+手动安装命令：
 
 ```powershell
-# 默认自动检测安装（项目级）
+git clone https://github.com/nysalll/xian-skills.git
+cd xian-skills
+
+# 默认非侵入安装：创建 .venv、写入跨 Shell 启动器，并按已检测客户端安装项目级技能（可先加 -DryRun 预览）
 powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
 
-# 或显式指定当前宿主平台（例如 qoder-cn / trae-cn / codebuddy / cursor / claude-code 等）
-powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Platform qoder-cn
-```
+# 或指定平台安装到当前用户目录（供任意工作目录使用）
+powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -User -Platform cursor
 
-仅当用户明确要求把技能安装到本机用户目录（供所有项目共享）时，再加 `-User`（如已有同名技能且内容不同会默认跳过；仅在用户要求覆盖时加 `-Force`，旧目录会自动备份到 `%USERPROFILE%\.xian-skills\backup\` 并记录 `manifest.jsonl`）：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -User -Platform qoder-cn
-```
-
-3. 检查环境、初始化配置并查看功能状态：
-
-```powershell
+# 检查环境、模拟器与状态（可选指定大容量数据盘保存后续快照与导表）
 .\.venv\Scripts\xian.exe doctor
-.\.venv\Scripts\xian.exe init
+.\.venv\Scripts\xian.exe init --data-dir D:\xian-data
 .\.venv\Scripts\xian.exe verify
 .\.venv\Scripts\xian.exe status
 ```
 
-4. **如果用户使用 Claude Desktop（Chat 模式）**：可运行 `.\.venv\Scripts\xian.exe mcp-config` 预览本地安全只读 MCP 配置，用户同意后再执行 `.\.venv\Scripts\xian.exe mcp-config --write` 自动备份并合并配置（重启 Claude Desktop 后即可直接查询本地已有快照与配置表）。
-5. 根据 `xian status` 的输出如实告知用户：哪些功能是 `verified`（真机已验证）或 `basic_tested`（合成测试通过），哪些是 `ready`、`missing_deps` 或 `unverified`。
-6. 涉及客户端提取/同步（`client pull/sync`）、下载反编译器（`tools decompiler --install`）、抓包（`capture start`）、动态探测（`runtime probe`）和清理缓存（`cache clean`）的操作，必须先向用户说明影响，获得确认后再加 `--yes`（未加 `--yes` 时退出码为 `4`）。
+> **Claude Desktop（Chat 模式）可选配置**：运行 `.\.venv\Scripts\xian.exe mcp-config` 预览只读本地 MCP 配置，确认后运行 `.\.venv\Scripts\xian.exe mcp-config --write` 自动备份并合并配置，重启客户端后即可只读查询本地已有快照与配置表。
 
----
+### 3.2 旧版本用户（`v0.1.x-alpha`）升级方法
 
-## 4. 推荐环境与手动使用指南
-
-### 推荐环境
-
-- **操作系统**：Windows 10 / Windows 11（64 位，完整支持中文用户名与含空格目录）
-- **安卓模拟器 / ADB 设备**：历史真机验证基准为 **MuMu 模拟器 12**；同时已在代码层与合成测试中适配 **雷电模拟器（3/4/9/14）**、**夜神模拟器（32/64 位）**、**蓝叠模拟器（4/5/Hyper-V 国际版与国内版）**、**逍遥模拟器（MEmu）**、**腾讯手游助手（GameLoop）**、**应用宝电脑版（5.10.56+）**、**Android Studio AVD** 及**通用标准 ADB 设备**（支持矩阵与各模拟器开启 ADB 说明见 [docs/emulators.md](docs/emulators.md)；从官方渠道安装《一念逍遥》正式服或证道服并完成热更新，只装正式服完全不影响使用）
-- **Python**：Python 3.10 或更高版本（官方安装包：`https://www.python.org/downloads/windows/`，安装时勾选 `Add python.exe to PATH`）
-
-### 检查 ADB、平台检测与客户端状态
+升级流程默认**完全保留**你已有的 `%USERPROFILE%\.xian-skills\config.json`、历史客户端快照、`blobs/` 与个人研究目录，**不会删除任何用户数据**：
 
 ```powershell
-# 1. 创建虚拟环境、安装依赖（msgpack、pycryptodome、UnityPy）并生成跨 Shell 启动器
-powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
+cd xian-skills
+git fetch --tags origin
+git checkout v0.2.0-alpha.1
 
-# 2. 查看本机已检测到的 AI Agent 平台及模拟器安装/多开实例
-.\.venv\Scripts\xian.exe platforms --detect
-.\.venv\Scripts\xian.exe emulators
+# 更新虚拟环境内 Python 包、重建 UTF-8 跨 Shell 启动器，并备份覆盖旧版技能文件
+powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Force
 
-# 3. 检查 Python、依赖包、ADB 与在线模拟器实例关联
+# 确认版本号已更新为 0.2.0a1
+.\.venv\Scripts\xian.exe --version
 .\.venv\Scripts\xian.exe doctor
-.\.venv\Scripts\xian.exe devices
-
-# 4. 识别已安装的正式服 (com.leiting.xian) 与证道服 (com.leiting.m71) 及当前版本号
-.\.venv\Scripts\xian.exe client discover
-.\.venv\Scripts\xian.exe client version
-
-# 5. 运行合成自检与设备版本校验，并查看当前可用功能列表
-.\.venv\Scripts\xian.exe verify --device-check
-.\.venv\Scripts\xian.exe status
 ```
 
-> 在任意工作目录或 AI Agent 终端中，无需激活虚拟环境，可直接调用固定启动器：
-> - **PowerShell**：`& "$env:USERPROFILE\.xian-skills\bin\xian.ps1" status`
-> - **Windows CMD**：`"%USERPROFILE%\.xian-skills\bin\xian.cmd" status`
-> - **Git Bash**：`"$HOME/.xian-skills/bin/xian" status`
+### 3.3 Skill 更新方法（含新增 `references/` 手册）
 
-### 常用命令示例
+`v0.2.0-alpha.1` 重建了全部 9 个 `SKILL.md` 工作流并新增 11 份 `references/` 领域参考文档，旧版用户**必须带 `-Force`（或 `--force`）更新技能副本**，否则安装器默认遇到已有旧文件会安全跳过：
 
 ```powershell
-# 先只拉取 version.txt（小范围提取，需 --yes）
-.\.venv\Scripts\xian.exe client pull --channel official --include version.txt --yes
+# 更新项目级技能（旧版自动备份至 %USERPROFILE%\.xian-skills\backup\ 并写入 manifest.jsonl）
+.\.venv\Scripts\xian.exe install --project . --force
 
-# 增量同步完整双源客户端快照（APK 底包 + 外部热更，需 --yes，旧快照不会覆盖）并校验完整性
-.\.venv\Scripts\xian.exe client sync --channel official --yes
-.\.venv\Scripts\xian.exe client inspect --channel official --snapshot latest
+# 若之前安装过用户级全局技能（如 ~/.cursor/skills、~/.claude/skills、~/.qoder-cn/skills 等），同步加上 --user --force
+.\.venv\Scripts\xian.exe install --user --platform auto --force
 
-# 安装反编译器并一键执行标准双位宽构建（Lua64 + Lua32 独有差集、增量反编译、仅导 config_lua 与建全字段索引）
+# 若使用 WorkBuddy / 豆包工作 / Claude Desktop 原生上传技能：
+# 运行 install --force 后，前往 %USERPROFILE%\.xian-skills\dist\ 重新导入最新生成的 .zip 包并新开对话会话
+```
+
+### 3.4 外部工具配置方法
+
+仓库不捆绑第三方二进制文件，按需配置：
+
+```powershell
+# 1. LuaJIT 反编译器（导表与源码分析必需）：先查看固定下载源与 SHA256，确认后加 --yes 自动下载校验并写入配置
+.\.venv\Scripts\xian.exe tools decompiler
 .\.venv\Scripts\xian.exe tools decompiler --install --yes
+
+# 2. 若本机已有反编译器、特定 ADB、音频解码 vgmstream-cli 或视频转码 ffmpeg，可显式绑定路径
+.\.venv\Scripts\xian.exe init --adb <adb.exe路径> --decompiler <反编译器路径> --vgmstream <vgmstream-cli.exe路径> --ffmpeg <ffmpeg.exe路径>
+```
+
+### 3.5 客户端数据准备方法
+
+准备你自己安装的正式服（`official`）或证道服（`zhengdao`）完整双源数据（APK 底包 + 外部热更）：
+
+```powershell
+# 方式 A：从正在运行的安卓模拟器增量同步双源快照（需 --yes 授权；历史快照不可覆盖）
+.\.venv\Scripts\xian.exe emulators
+.\.venv\Scripts\xian.exe devices
+.\.venv\Scripts\xian.exe client discover
+.\.venv\Scripts\xian.exe client sync --channel official --yes
+
+# 方式 B：直接从本机已有的热更 files 目录 + APK 安装包离线导入双源快照（无需连接模拟器）
+.\.venv\Scripts\xian.exe client import-dir --channel official --src <外部files目录> --apk <base.apk或APK目录>
+
+# 同步或导入后核验快照完整性（确认 complete: true，同时具备 apk_base 与 hotfix）
+.\.venv\Scripts\xian.exe client inspect --channel official --snapshot latest
+```
+
+### 3.6 研究数据集构建方法
+
+有了客户端快照后，一键执行双位宽解包、增量反编译、配置导表与全量索引构建（首次全量构建约需 4–6 分钟，后续同快照或周更增量构建可命中本地反编译缓存）：
+
+```powershell
+# 构建最新正式服研究数据集（默认输出到 <data_dir>\lua\official\<snapshot>\ 并同步更新 indexes\official\）
 .\.venv\Scripts\xian.exe lua build --channel official --snapshot latest
 
-# 多维配置查询、字节码探针、函数精准切片与跨表关联
-.\.venv\Scripts\xian.exe query --catalog <索引目录> --q "本命铸宝词条对小世界和仙术生不生效？"
-.\.venv\Scripts\xian.exe query --index <索引目录> --kind field --q trigger_buff_id
-.\.venv\Scripts\xian.exe lua bc-grep --root <字节码目录> --q ashram_absorb_rate
-.\.venv\Scripts\xian.exe lua extract-fn --file <Lua源码文件> --func get_skill_desc
-.\.venv\Scripts\xian.exe search --root <导表或源码目录> --q "引魔香" --context 2
-.\.venv\Scripts\xian.exe query --table <某表.json> --field quality --op eq --value purple
-.\.venv\Scripts\xian.exe query --link 97104 --tables-dir <导表目录> --link-mode semantic
-
-# 活动外键拆解、分片合表版本对比、非配置 Lua 逻辑 diff 与图标精准定位导出
-.\.venv\Scripts\xian.exe events analyze --tables <导表目录> --output 活动分析.md
-.\.venv\Scripts\xian.exe updates records --left <旧版导表> --right <新版导表> --relation same-channel --output 配置差异.md
-.\.venv\Scripts\xian.exe updates logic-diff --left <旧版源码> --right <新版源码> --output 逻辑差异.md
-.\.venv\Scripts\xian.exe assets locate --q N757000 --channel official --export .\out_icons --kind texture
+# 如安装了证道服并已同步快照，可同样构建证道服数据集
+.\.venv\Scripts\xian.exe lua build --channel zhengdao --snapshot latest
 ```
 
-### 查询入口与跨表关联说明
+### 3.7 首次研究任务示例
 
-| 查询场景 | 推荐命令 | 说明 |
-| --- | --- | --- |
-| 中文名称检索 | `xian query --catalog <索引> --q "<中文名>"` | 在单渠道目录索引中匹配 `name`/`title`/`skill_name`/`show_name` 及相关表 |
-| 英文字段名分布 | `xian query --index <索引> --kind field --q <字段名>` | 查找哪些配置表包含指定字段（如 `attack`） |
-| 英文记录 key / 定义搜索 | `xian search --root <目录> --q <英文key>` | 在导表 JSON 或反编译 Lua 源码中全文检索常量或 key（如 `attack_grow_rate`） |
-| 单表条件筛选 | `xian query --table <表.json> --field <字段> --op <操作符> --value <值>` | 支持字典表与顶层数组表的字段筛选 |
-| 跨表 ID 引用追踪 | `xian query --link <ID> --tables-dir <导表目录> [--link-mode all\|semantic]` | 递归扫描 `dict` 与 `list`，区分 `semantic_reference`（主键或明确 ID/图标/奖励/消耗语义引用）与 `value_match`（仅数值相等的候选关联） |
+构建完成后，可在任意终端或让 AI Agent 直接调用固定启动器（如 PowerShell 下 `& "$env:USERPROFILE\.xian-skills\bin\xian.ps1"`）开展检索与对比：
 
-完整命令与参数说明见 [docs/cli.md](docs/cli.md)。退出码约定：`0` 成功，`1` 参数或输入错误，`2` 环境或依赖缺失，`3` 执行失败，`4` 需要用户确认（`--yes`）。
+```powershell
+# 1. 在目录索引中按自然语言或中文名称检索配置表与条目
+.\.venv\Scripts\xian.exe query --catalog "$env:USERPROFILE\.xian-skills\data\indexes\official" --q "引魔香"
+
+# 2. 查某个字段出现在哪些配置表中，或追踪某个 ID 的跨表语义引用
+.\.venv\Scripts\xian.exe query --index "$env:USERPROFILE\.xian-skills\data\indexes\official" --kind field --q skill_classify_type
+.\.venv\Scripts\xian.exe query --link 97104 --catalog "$env:USERPROFILE\.xian-skills\data\indexes\official" --link-mode semantic
+
+# 3. 搜索反编译业务代码并按函数名精准切片（避免整文件刷屏）
+.\.venv\Scripts\xian.exe search --root "$env:USERPROFILE\.xian-skills\data\lua\official\<快照号>\src" --q "calc_crit" --context 2
+.\.venv\Scripts\xian.exe lua extract-fn --file "$env:USERPROFILE\.xian-skills\data\lua\official\<快照号>\src\logic\combat_calc.lua" --func calc_crit
+
+# 4. 结构化解析活动配置（外键合并与概率/保底数学说明），或按清单定位导出图标贴图
+.\.venv\Scripts\xian.exe events analyze --tables "$env:USERPROFILE\.xian-skills\data\lua\official\<快照号>\tables" --limit 20 --output 活动概览.md
+.\.venv\Scripts\xian.exe assets locate --q N757000 --channel official --export .\out_icons --kind texture
+
+# 5. 对比同渠道前后两个版本导表（自动处理后缀漂移与 *_partN 分片合表）
+.\.venv\Scripts\xian.exe updates records --left <旧版tables目录> --right <新版tables目录> --relation same-channel --output 版本配置差异.md
+```
+
+你也可以新开一个 AI Agent 会话直接用自然语言提问（更多示例见 [docs/alpha-test.md](docs/alpha-test.md) 和 [examples/questions.md](examples/questions.md)）：
+- “请用本地已构建的正式服数据查一下低境界神通打高境界目标是否有压制衰减，标出具体配置表、代码位置和客户端证据边界。”
+- “对比我本地两个版本的配置表，看看本周哪些表有实质记录新增或修改，注意不要把分片顺延当成删表。”
+
+### 3.8 已有数据和缓存的兼容性说明
+
+- **配置与快照完全兼容保留**：本地存储 `SCHEMA_VERSION = 1` 保持不变。升级不会删除或修改你已有的 `config.json`、`snapshots/`、`blobs/`、`captures/` 或 `research/` 目录。
+- **强烈建议旧版用户补充双源快照并重新执行 `lua build`**：
+  1. `v0.1.x-alpha` 时期提取的快照如果仅包含外部热更 `files/` 目录而缺少 APK 底包，`client inspect` 会如实标记为缺 `apk_base`（约数千基础脚本与底包资源仅存在于 APK 内）。建议连接模拟器重新执行一次 `xian client sync --channel <渠道> --yes` 获取完整双源快照（已有历史快照仍保留）。
+  2. `v0.1.x-alpha` 旧版导表目录可能混入非 `config_lua` 脚本，且旧索引仅采样首行字段、不含函数行号与新版 `catalog`。升级后请对目标快照重新运行一次 `xian lua build --channel <渠道> --snapshot latest` 重建干净的配置表与全字段索引。
+- **缓存按需清理**：若需清理旧版临时缓存（不影响快照、配置与已导出数据集），可运行 `.\.venv\Scripts\xian.exe cache clean --yes`。
+
+完整 CLI 子命令、参数与退出码（`0` 成功、`1` 参数错误、`2` 缺环境/依赖、`3` 执行失败、`4` 需 `--yes` 授权或多设备待指定）详见 [docs/cli.md](docs/cli.md)。
 
 ---
 
-## 5. 如何使用自然语言开展研究
+## 4. 技能分工与隐私边界
 
-安装完成后，你可以直接用自然语言对 AI Agent 提问（更多示例见 [examples/questions.md](examples/questions.md)）：
-
-- “帮我检查当前电脑上的安卓模拟器和已经安装的一念逍遥，告诉我现在哪些研究功能可以直接用。”
-- “读取正式服和证道服的当前版本号；如果没装证道服就只看正式服。”
-- “在正式服配置索引里查一下‘青铜丹房’和关联表记录，并标明数据版本与客户端配置边界。”
-- “对比正式服和证道服的配置表，生成一份横向差异报告，重点看神通和活动表。”
-- “拆解当前配置里的活动奖励和兑换消耗，把确定数量和概率/限购分开列出来。”
-- “用客户端系数估算命中 50 万、闪避 40 万、会心 90 万、会抗 70 万时的命中率和会心率，并说明哪些部分还需要实战样本。”
-
-### 技能分工
+### 技能列表
 
 | 技能 | 作用 |
 | --- | --- |
 | `xian` | 总入口：路由专项技能，把结论分为“已确认事实、有证据支持的推断、待验证假设、当前无法判断” |
-| `xian-setup` | 安装、虚拟环境初始化与环境检查 |
-| `xian-client` | 客户端版本识别、文件提取与增量快照管理 |
-| `xian-lua` | Lua AssetBundle 解密、反编译、配置导表与索引查询 |
-| `xian-capture` | 本机会话流量录制、ZM 协议解析与上行解码 |
-| `xian-assets` | 贴图、模型网格、音频、视频资源导出 |
-| `xian-research` | 秘境反推、PVP 换算、神通/功法研究与独立脚本工作区 |
-| `xian-events` | 活动配置表识别、奖励与消耗汇总 |
-| `xian-updates` | 快照或配置表对比、版本更新与跨渠道差异报告 |
+| `xian-setup` | 安装、升级、虚拟环境初始化、多平台技能分发与环境诊断 |
+| `xian-client` | 客户端版本识别、APK+热更双源提取与不可覆盖快照管理 |
+| `xian-lua` | Lua 双位宽解包、反编译、纯配置导表、字节码探针与多维索引检索 |
+| `xian-capture` | 用户授权下的本机会话流量录制、ZM 协议解析、上行解码与切磋拆场脱敏 |
+| `xian-assets` | `assets_manifest.json` 精准包定位与贴图、网格、层级树、音频、视频无覆盖导出 |
+| `xian-research` | 证据分级机制研究、秘境分组统计与反解模型、期望伤害估算与独立脚本工作区 |
+| `xian-events` | 活动配置表识别、奖励外键关联、期次拆分与概率数学模型分析 |
+| `xian-updates` | 后缀漂移配对、`*_partN` 分片合表差异、非配置 Lua 逻辑 diff 与更新报告 |
+
+### 数据目录与隐私边界
+
+- `%USERPROFILE%\.xian-skills\config.json`：保存本机工具路径与默认模拟器配置。
+- `%USERPROFILE%\.xian-skills\bin\`、`launcher.json`、`install.json`、`backup/`、`dist/`：固定启动器、安装元数据、旧技能备份与平台上传 ZIP 包。
+- `%USERPROFILE%\.xian-skills\data\`（可通过 `XIAN_DATA` 或 `init --data-dir` 移至其他磁盘）：保存快照、`blobs/`、构建产物与本地抓包。
+- **隐私提醒**：`xian` CLI 与本地只读 `xian mcp-serve` 均完全离线运行并默认掩码角色标识（MCP 严格禁止访问 `captures/`）；但当你使用云端大模型客户端对话时，发往模型的终端输出受对应 AI 客户端及模型服务商的隐私政策约束（详见 [docs/privacy.md](docs/privacy.md)）。
 
 ---
 
-## 6. 数据目录、隐私边界与外部依赖
+## 5. 当前 Alpha 版本（`v0.2.0-alpha.1`）的已知限制
 
-### 用户数据默认位置与作用域分离
+本版本是研究能力重建后的首个公开 **Alpha（Pre-release）** 版本，以下真实限制请在使用前知悉：
 
-应用管理目录（`XIAN_HOME`）默认位于仓库外部的 `%USERPROFILE%\.xian-skills\`，更新或重新克隆代码仓库不会影响已有数据：
-
-- `%USERPROFILE%\.xian-skills\config.json`：保存 `adb_path`、`device`、`emulator_type`、`emulator_path`、`emulator_instance`、`decompiler_path`、`vgmstream_path`、`ffmpeg_path` 等本机配置。
-- `%USERPROFILE%\.xian-skills\bin\`、`launcher.json`、`install.json`、`backup/`、`dist/`：跨 Shell 固定启动器、安装元数据、冲突备份清单与平台上传 ZIP 包（始终绑定 `XIAN_HOME`，即使将 `XIAN_DATA` 指向另一块硬盘也不会错位）。
-- `%USERPROFILE%\.xian-skills\data\`（可通过 `XIAN_DATA` 或 `init --data-dir` 单独指定到大容量数据盘）：保存正式服/证道服不可覆盖快照、内容寻址 `blobs/`、配置索引、本地抓包与研究笔记。`xian cache clean --yes` 仅清理可再生的 `cache/` 目录。
-- **隐私边界提醒**：`xian-skills` 本地 CLI 与 `xian mcp-serve` 本身均在本地离线处理且自动脱敏敏感令牌（`captures/` 更对 MCP 完全隔离不可读）；但当你通过各类 AI 客户端把命令输出发给云端大模型推理时，模型上下文传输受你所选 AI 客户端及服务商自身的隐私条款约束（详见 [docs/privacy.md](docs/privacy.md)）。
-
-### 额外权限与外部工具说明
-
-| 组件 / 权限 | 用途 | 获取与配置方式 |
-| --- | --- | --- |
-| Python 3.10+ | 运行 `xian` CLI | 用户从 Python 官网安装，仓库不内置 |
-| `msgpack`、`pycryptodome`、`UnityPy` | 协议解析、上行解密、AssetBundle 读取 | `install.ps1` 或 `xian init --yes` 自动装入 `.venv` |
-| Android `adb` | 连接模拟器/设备、读取版本与拉取客户端 | 已有运行中的 ADB Server 时强制复用（绝不强杀或覆盖模拟器自带 `adb`）；无运行服务时按模拟器或中立 SDK `platform-tools` 选择；设备 `offline` 时不自动换另一套 `adb.exe` |
-| LuaJIT 反编译器 | 将解密后的 LuaJIT 字节码反编译为 `.lua` 源码 | 不随仓库分发。用户同意后执行 `xian tools decompiler --install --yes`，只下载 marsinator358 的 `Mar_24_2024` Windows 文件并核对 SHA256 |
-| `vgmstream-cli` | 解码 `.acb` 音频 bank 为 `.wav` | 仓库不内置；用户自备后将路径写入 `vgmstream_path` |
-| `ffmpeg` | 将 USM 拆出的 `.ivf` 视频转码为 `.mp4` | 仓库不内置；放入系统 PATH 或写入 `ffmpeg_path`（无 `ffmpeg` 时保留 `.ivf`） |
-| 模拟器 `root` + `tcpdump` | `xian capture start --yes` 本机抓包 | 需模拟器开启 root 且系统内含 `/system/bin/tcpdump`；无 root 时抓包不可用，不影响本地配置与资源分析 |
-| `frida` + `frida-server` | `xian runtime probe --pid <PID> --yes` | 可选；仅用于查看已加载模块名与少量导出符号是否存在 |
+1. **多品牌模拟器尚未逐台真实验证**：除历史 MuMu 12 验证记录外，雷电、夜神、蓝叠、逍遥、腾讯手游助手、应用宝电脑版及通用标准 ADB 适配目前仅通过代码实现与合成单元测试（`real_device_verified: false`），尚未在各品牌真实运行实例上逐台实测（详见 [docs/emulators.md](docs/emulators.md)）。
+2. **第三方 AI 客户端尚未逐个进行 GUI 调用验证**：18 个目标 AI Agent 平台的目录分发、冲突备份、ZIP 打包与只读 MCP 已通过自动化测试，但尚未在全部 18 个客户端图形界面内逐一人工点测技能自动触发（`invocation_verified: false`）。
+3. **独立 AI Agent 开放式研究能力尚待真实用户反馈**：虽然已补充 9 个标准工作流与 11 份通用技术参考手册，但不同模型在真实复杂问题上的自主检索深度、工具组合与防幻觉表现仍需通过公开 Alpha 收集真实玩家反馈，不声称已与作者原始工作区完全等效。
+4. **部分研究模型属于实验性估算，不代表服务端真实规则**：`research pvp`（期望伤害连乘、二次攻防分段与 30% 保底）、`research mijing`（会抗与怪物物攻反解）、`research sim-farm`（纯参数时间步刷怪草图）以及 `events analyze` 中的保底抽数公式均为客户端系数换算或通用数学估算（输出标记 `experimental: true`），不能替代服务端真实战斗或抽奖结算逻辑。
+5. **部分真实版本更新、抓包及资源处理场景仍待进一步验证**：跨大版本删文件清理、完整新旧双版非配置 Lua 逻辑 diff、不支持 `tcpdump -C` 设备的长时在线抓包轮转、以及配置 `vgmstream-cli` / `ffmpeg` 后的 CRI 音频与 USM 视频批量转码场景，仍需更多真实环境样本验证。
+6. **同名脚本字节码冲突的“按文件大小择优”策略不保证对所有未来冲突永久成立**：针对部分客户端热更包中同一逻辑名同时存在小体积空壳与大体积正文的实测现象，当前 `lua build` 采用保留较大字节码并输出 `lua64_content_conflicts` 告警的处理方式；该策略不代表对未来所有异内容打包冲突都具有绝对正确性保证，遇到冲突告警时请结合反编译产物人工复核。
+7. **游戏版本更新可能导致部分解析规则、字段结构或模型失效**：随着《一念逍遥》后续热更或大版本迭代，XOR 密钥/包结构、配置表字段命名、分片加载方式、ZM 协议下标（如技能命中或属性同步字段位置）及内置默认参考系数均可能发生变化。静态导表出于安全原则绝不执行不受信任的游戏 Lua 代码（动态表标记为 `runtime_generated`）。
 
 ---
 
-## 7. 当前 Alpha 版本（`v0.1.2-alpha`）的真实限制
+## 6. 常见问题与诊断方法
 
-- **客户端配置不等于服务器最终结算**：配置表中的系数、奖励和活动规则仅代表客户端本地数据；未下发的服务器随机过程、实时个人限购与最终伤害结算无法单凭配置表确认。
-- **静态配置导表的数据完整性边界**：反编译成功不等于所有表都能靠静态字面量完整提取。部分配置表在客户端中通过运行时逻辑或 `rerequire("..._partN")` 分片延迟加载动态生成（导出时标记为 `data_status: "runtime_generated"`，顶层 `entries` 为 `0`），另有空表（`data_status: "empty"`）及非表逻辑脚本（导表阶段按预期跳过）。为保证安全，工具不会执行不受信任的游戏 Lua 代码来生成动态表，研究时应继续查询对应的 `*_partN` 分片表或结合反编译源码核对。
-- **跨表关联中的数值相等不等同于确认引用**：`xian query --link` 会将明确具有 ID/图标/奖励/消耗语义的匹配标记为 `semantic_reference`，将仅数值相等但语义未明的匹配标记为 `value_match`（候选关联），避免把巧合相同的数值直接当成真实关联。
-- **多模拟器真机验证状态**：MuMu 12 的 `real_device_verified: true` 只保留改造前的历史真机记录，本次重构后的发现和多实例路径没有重新实机验证。雷电、夜神、蓝叠、逍遥、腾讯手游助手、应用宝电脑版及通用标准 ADB 适配已完成代码实现与隔离合成测试（`real_device_verified: false`），尚未在真实运行实例上逐一实测（详见 [docs/emulators.md](docs/emulators.md)）。
-- **平台对话触发验证状态**：18 个目标 AI Agent 平台的目录规范安装、共享去重、ZIP 打包与本地只读 MCP 均已通过自动化测试，但复制文件或生成上传包不等于已在全部 18 个客户端 UI 界面中逐一人工点测自动触发（`invocation_verified: false`）。
-- **源码仓库技能目录依赖**：`skills/` 目录保存在源码仓库根部，建议基于克隆的仓库目录使用 `install.ps1` 或 `xian install`（若在仓库外执行 `xian install`，请加 `--source <仓库路径>\skills`）。
-- **需单独授权或外部依赖的功能**：开启 `adb root` 后的在线抓包录制、真实会话上行解码、MP4 视频转码（需安装 `ffmpeg`）、CRI 音频解码（需配置 `vgmstream`）及 `frida` 运行时探测，均需用户按需准备外部工具并显式授权（`--yes`）。
+遇到问题时，建议先依次运行以下只读诊断命令定位环节：
 
----
+```powershell
+.\.venv\Scripts\xian.exe --version
+.\.venv\Scripts\xian.exe doctor
+.\.venv\Scripts\xian.exe emulators
+.\.venv\Scripts\xian.exe devices
+.\.venv\Scripts\xian.exe status
+.\.venv\Scripts\xian.exe client inspect --channel official --snapshot latest
+```
 
-## 8. 常见故障及修复方法
-
-| 常见问题 | 原因与修复方法 |
+| 常见问题 | 原因与处理方法 |
 | --- | --- |
-| 提示找不到 `python` | 安装 Python 3.10+ 时勾选 `Add python.exe to PATH`，安装后重新打开终端 |
-| 在项目外直接敲 `xian` 找不到命令 | 调用固定启动器 `& "$env:USERPROFILE\.xian-skills\bin\xian.ps1"`（PS）或 `"%USERPROFILE%\.xian-skills\bin\xian.cmd"`（CMD），或运行 `install.ps1 -AddToPath` |
-| 国内版 Qoder / TRAE 没识别到全局技能 | 国内版用户目录为 `~/.qoder-cn/skills` 与 `~/.trae-cn/skills`，请用 `--platform qoder-cn` 或 `trae-cn` 安装 |
-| `xian init --yes` 拒绝安装依赖 | 当前未处于虚拟环境；请先运行 `installers\windows\install.ps1` |
-| 找不到 `adb` 或没有在线设备 | 先启动你的安卓模拟器并在模拟器设置中开启 ADB 调试，运行 `.\.venv\Scripts\xian.exe doctor` 或 `xian emulators`；也可通过 `xian init --adb <路径> --device 127.0.0.1:<端口>` 指定 |
-| 退出码 `4` 提示有多台在线设备 | 多开或多款模拟器同时在线时不会偏袒特定品牌；按提示列出的序列号与实例名加上 `--device 127.0.0.1:<端口>`，或运行 `xian init --device 127.0.0.1:<端口>` 保存默认设备 |
-| 游戏已安装但数据目录不可读 | 先在模拟器内打开游戏、登录并完成热更新，使外部数据目录生成 |
-| 只装了正式服、没装证道服 | 属于正常情况，未安装的渠道会标记为未安装，不会导致正式服命令失败 |
-| `lua decompile` 报未配置反编译器 | 执行 `xian tools decompiler --install --yes` 或在 `config.json` 中设置 `decompiler_path` |
-| 抓包启动失败 | 确认已在模拟器设置中开启 root 权限、设备内存在 `/system/bin/tcpdump`，且命令带有 `--yes` |
-| 技能未在 Agent 中生效 | 参考 [docs/platforms.md](docs/platforms.md)；WorkBuddy、豆包工作与 Claude Desktop 原生技能需导入 `dist\` 下对应的 `.zip` 包并新开会话 |
+| 提示找不到 `python` | 安装 Python 3.10+ 时勾选 `Add python.exe to PATH`，安装后重开终端 |
+| 在仓库外运行 `xian` 提示找不到命令 | 使用固定启动器 `& "$env:USERPROFILE\.xian-skills\bin\xian.ps1"`（PS）或 `"%USERPROFILE%\.xian-skills\bin\xian.cmd"`（CMD），或运行 `install.ps1 -AddToPath` |
+| 升级后 AI 仍按旧方式调用命令或缺少参考文档 | 重新执行 `.\.venv\Scripts\xian.exe install --project . --force`（全局安装过则加 `--user --force`）；ZIP 平台需重新导入 `dist\` 下新 ZIP 包并新开会话 |
+| 国内版 Qoder / TRAE 未识别到用户级技能 | 国内版用户目录为 `~/.qoder-cn/skills` 与 `~/.trae-cn/skills`，请指定 `--platform qoder-cn` 或 `trae-cn` 安装 |
+| 找不到 `adb` 或没有在线设备 | 启动模拟器并在设置中开启 ADB 调试（雷电开启“本地连接”、蓝叠 5 开启“Android 调试桥”），再运行 `xian devices` |
+| 设备显示 `offline` | 多套不同版本 `adb.exe` 冲突所致；切勿强杀模拟器进程，关闭外部冲突 ADB 调用方或在模拟器内重开 ADB 开关 |
+| 返回退出码 `4` 提示多台设备或需确认 | 多开实例在线时加 `--device 127.0.0.1:<端口>`（或 `xian init --device` 保存）；涉及同步/下载/抓包/清缓存的操作在确认后加 `--yes` |
+| `client inspect` 显示 `complete: false` | 当前快照仅含局部文件或缺少 `apk_base`，请连接模拟器运行 `xian client sync --channel <渠道> --yes` 或在 `import-dir` 时补传 `--apk` |
+| `lua build` 报未配置反编译器 | 运行 `xian tools decompiler --install --yes` 或用 `xian init --decompiler <路径>` 指定 |
+| 部分导表 `entries=0`（`runtime_generated`） | 该表由客户端运行时代码动态拼装，工具出于安全不执行游戏 Lua 代码；请查询对应的 `*_partN` 分片表或查看 `src/` 下反编译代码 |
 
-更多排查说明见 [docs/troubleshooting.md](docs/troubleshooting.md)。
+完整故障排查表详见 [docs/troubleshooting.md](docs/troubleshooting.md)。
 
 ---
 
-## 9. 项目文档索引
+## 7. Alpha 测试与问题反馈提交方式
 
-- [首次使用指南](docs/first-run.md)
+欢迎真实玩家在自己的电脑与常用 AI 客户端上试用 `v0.2.0-alpha.1` 并提交反馈：
+
+1. **按试用指南自测**：阅读 [docs/alpha-test.md](docs/alpha-test.md)，包含完整的首次试用步骤、7 道开放式 AI 研究验证题及文本反馈表。
+2. **通过 GitHub Issues 提交结构化反馈**：前往仓库 Issues 页面，根据问题类型选择对应模板提交：
+   - **安装与环境问题**：Python / `.venv`、启动器、模拟器发现、ADB 连接、18 平台技能安装或 MCP 配置异常。
+   - **数据提取与解析问题**：`client sync/import-dir`、`lua build` 反编译/导表、分片版本对比、活动解析或资源定位导出异常。
+   - **AI 研究能力与结果正确性问题**：AI Agent 未正确调用工具、配置字段解读偏差、跨表关联错误或将实验估算当成服务端定论。
+   - **功能建议**：通用工具链、检索体验或平台兼容改进建议。
+3. **安全与隐私红线（严禁上传）**：提交 Issue 或粘贴日志前，**严禁公开上传个人账号信息、未脱敏的角色 RID / 昵称、完整游戏客户端文件（APK / AssetBundle / 全量导表）或私有会话抓包（`.pcap` / `cap.jsonl`）**，并注意抹去终端报错中的本机个人用户名路径。
+
+---
+
+## 8. 项目文档索引
+
+- [Alpha 玩家试用与反馈指南](docs/alpha-test.md)
+- [首次使用快速指引](docs/first-run.md)
 - [安卓模拟器与标准 ADB 兼容手册](docs/emulators.md)
 - [AI Agent 平台适配手册（18 平台）](docs/platforms.md)
 - [CLI 命令参考](docs/cli.md)

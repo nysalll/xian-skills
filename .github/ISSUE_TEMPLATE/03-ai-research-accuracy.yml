@@ -1,0 +1,51 @@
+name: AI 研究能力与结果正确性问题
+description: AI Agent 未按工作流调用工具、检索漏表、跨表关联错误、代码解读偏差或将实验估算当成服务端定论
+title: "[AI研究/正确性] "
+labels: ["alpha-feedback", "research-quality"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **隐私与安全提醒**：请**不要**上传个人账号信息、未脱敏的角色 RID / 昵称、完整客户端文件或原始抓包（`.pcap` / `cap.jsonl`）。
+
+  - type: input
+    id: version
+    attributes:
+      label: xian-skills 版本与游戏版本
+      description: `xian --version` 输出，以及所查询的客户端渠道与版本号
+      placeholder: "0.2.0a1 / 证道服 1.0.26112601"
+    validations:
+      required: true
+
+  - type: input
+    id: ai_client
+    attributes:
+      label: AI 客户端与模型名称
+      description: 例如 Cursor + Claude Sonnet、Qoder 国内版、TRAE、Claude Code、WorkBuddy 等，以及技能是否用 `--force` 更新到最新
+      placeholder: "Cursor / Claude Sonnet / 已执行 install --force"
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: 你向 AI 提出的研究问题
+      description: 贴出你在干净会话中输入的原始问题
+    validations:
+      required: true
+
+  - type: textarea
+    id: issue_detail
+    attributes:
+      label: 实际表现与偏差点
+      description: 说明 AI 是否主动调用了 `xian`、查了哪些表/代码、哪里与客户端实际数据或游戏事实不符，或是否把 `experimental` 估算模型说成了服务器确定规则
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现与核对依据（脱敏）
+      description: 如有你手动核对过的表名、主键 ID、代码函数名或 AI 实际运行的命令记录（请脱敏本机路径与角色信息），可在此提供
+    validations:
+      required: false

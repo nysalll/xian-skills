@@ -1,19 +1,29 @@
 # 更新记录
 
-## Unreleased
+## 0.2.0a1 (v0.2.0-alpha.1, 2026-12-03)
 
-- **扩充主流安卓模拟器与标准 ADB 设备兼容层（18 类注册项）**：新增模块化模拟器适配包 `src/xian_skills/device/emulators/`，在保留 MuMu 12（兼容 3.x/4.x `shell\` 与 5.x `nx_main\`，历史真机已验证基准 `real_device_verified: true`）的基础上，新增支持 MuMu X / MuMu 6、雷电模拟器（LDPlayer 3 / 4 / 9 / 14）、夜神模拟器（Nox 32 / 64 位）、蓝叠模拟器（BlueStacks 4 / 5 / Hyper-V 国际版与国内版）、逍遥模拟器（MEmu）、腾讯手游助手（GameLoop）、腾讯应用宝电脑版（Androws 5.10.56+）、Android Studio AVD、USB Android 实体机及通用标准 ADB 设备兜底（新增适配均诚实标记 `real_device_verified: false`）。
-- **实现非侵入式 Windows 注册表路径发现与多实例配置解析器**：按需只读调用标准库 `winreg`（兼容 `HKCU`/`HKLM` 及 32/64 位 `WOW6432Node` 视图，严禁读取 `UserAssist`/`MuiCache` 隐私历史），支持自定义盘符、中文空格括号路径、重复目录去重与卸载残留过滤；内置多编码容错的 `.vbox`/`.nemu`/`.memu` XML 转发端口解析、MuMu 12 `vm_config.json` 与桥接状态解析、雷电 `leidian<N>.config` 解析及蓝叠 `bluestacks.conf` 动态端口解析，严格区分配置已确认端口（`confirmed`）与公式候选端口（`candidate`）。
-- **升级非侵入式 ADB 防冲突与多设备选择机制**：复用正在运行的 `adb.exe` / `HD-Adb.exe` / `nox_adb.exe` / `adb_server.exe`，绝不执行 `adb kill-server` 或替换模拟器自带 `adb.exe`；多套 ADB 进程同时存在时不调用 `adb`，避免不同版本客户端重启现有服务。雷电候选端口不与 `emulator-NNNN` 合并，只有配置明确记录的已确认配对才视为同一实例。共享候选端口冲突标为 `ambiguous`，拦截非本机地址自动连接，并诊断 `unauthorized`。多台独立设备同时在线时不偏袒任何品牌，统一返回退出码 `4`。
-- **新增模拟器诊断 CLI、配置向后演进与 12 层能力状态模型**：新增 `xian emulators [--type]`、`xian devices [--no-connect]` 及 `xian init --emulator-type / --emulator-path / --emulator-instance`（完全向后兼容旧版 `config.json`）；在 `doctor`、`status` 与 `client discover` 中输出分层能力状态，确保无 Root / 无 `tcpdump` 模拟器不影响版本读取、快照提取与离线导表查询；新增 4 套隔离合成测试模块与专题手册 `docs/emulators.md`。
-- **扩充全平台 AI Agent 技能注册表与轻量检测（18 个平台）**：新增单一权威注册表 `src/xian_skills/install/registry.py`，在保留原有 `claude-code`、`codex`、`cursor`、`kimi-code`、`kiro`、`workbuddy`、`doubao-work` 7 个平台 ID 向后兼容的基础上，新增支持 `qoder`（国际版）、`qoder-cn`（国内版）、`lingma`（通义灵码）、`qwen-code`（Qwen Code CLI）、`trae`（国际版 IDE / SOLO / CLI）、`trae-cn`（国内版 IDE）、`codebuddy`（腾讯云代码助手 IDE / CLI，与 `workbuddy` 严格分离）、`zcode`（智谱 ZCode）、`gemini-cli`（Google Gemini CLI）、`antigravity`（Google Antigravity App / IDE / CLI）与 `claude-desktop`（Claude Desktop）；提供 `xian platforms --detect` 客户端轻量探测（自动区分真实客户端安装证据与 `residual-skills-only` 历史残留）。
-- **重构非侵入式安装管道、共享物理路径去重与 `--dry-run`**：重构 `src/xian_skills/install/apply.py` 为 7 步安装管道；默认 `--platform auto` 仅对已检测到的客户端或共享 `.agents/skills/` 写入（显式 `--platform all` 才写入全部平台）；对映射到同一物理目录的多平台目标（如项目级 `.qoder/skills/`、`.trae/skills/`、`.agents/skills/`）在执行前归一化合并，确保同一物理目录只执行一次复制与一次 `--force` 备份，并写入 `backup/manifest.jsonl` 备份溯源清单；新增同客户端跨目录重复副本提醒（`duplicate_warnings`）与零副作用预览模式 `xian install --dry-run` / `install.ps1 -DryRun`。
-- **升级多布局上传 ZIP 打包**：保留 `dist/xian-skills-workbuddy.zip` 与 `dist/xian-skills-doubao-work.zip` 顶层多技能集合包兼容性的同时，为 Claude Desktop 原生上传与豆包工作单技能导入新增生成 `dist/claude-desktop/<skill>.zip` 与 `dist/doubao-work/<skill>.zip` 共 9 个独立单技能包（每个 ZIP 顶层仅含 `<skill>/SKILL.md` 及对应 `references/`），并拦截符号链接、路径越界与敏感数据文件。
-- **新增 Claude Desktop 安全只读本地 MCP 服务**：新增纯标准库实现的 `src/xian_skills/mcp/`（`xian mcp-serve` 与 `xian mcp-config [--write]`），仅暴露版本、状态摘要、快照列表、目录索引查询、导表筛选/关联与客户端 PVP 系数换算 6 个只读工具，严格拦截 `--yes` 操作、任意命令、绝对路径/`..` 穿越与 `captures/` 目录读取，并对路径与敏感令牌自动脱敏。
-- **修复 Windows 中文/空格路径与跨 Shell 启动器体系**：新增 `src/xian_skills/install/launcher.py` 统一生成 `<XIAN_HOME>/launcher.json`、`bin/xian.cmd`（纯 ASCII 脚本 + UTF-8 代码页切换与恢复 + 括号安全调用 + 防递归）、`bin/xian.ps1`（UTF-8 BOM + 字面量路径安全读取）与 `bin/xian`（POSIX sh，供 Git Bash 使用）；修复 `installers/windows/install.ps1` 原先用 `-Encoding ascii` 损坏中文用户路径的问题，并新增 `-Platform`、`-DryRun`、`-AddToPath` 参数。
-- **解耦 `XIAN_HOME`、`USERPROFILE` 与 `XIAN_DATA` 作用域**：新增 `user_profile_dir()`，修复自定义 `XIAN_DATA` 时 `backup/`、`dist/`、`install.json`、`bin/` 误写入 `data_dir.parent` 的路径错位缺陷，确保操作系统用户技能目录始终位于真实用户主目录，应用管理产物始终位于 `home_dir()`。
-- **规范化全部 9 个 `SKILL.md` 为跨平台开放标准**：移除非标准 frontmatter 字段 `whenToUse`（合并入精炼 `description`），新增 `skills/xian/references/cli-reference.md` 消除对仓库外部 `docs/cli.md` 的隐式依赖，并为全部 9 个技能补充自包含的 PowerShell / Windows CMD / Git Bash 跨 Shell 启动器调用说明。
-- **补充全量隔离回归测试与多平台文档体系**：新增 `test_platforms.py`、`test_install.py`、`test_skill_format.py`、`test_launchers.py`、`test_mcp.py`，完整更新中英文 `README`、`docs/platforms.md` 及全部关联文档。
+本次发布为研究能力重建后的首个公开 **Alpha 预发布版本（Pre-release）**。Python 包版本遵循 PEP 440 定为 `0.2.0a1`（对应 Git Tag `v0.2.0-alpha.1`），本地存储 `SCHEMA_VERSION = 1` 保持向后兼容。
+
+### 相比 `v0.1.2-alpha` 的主要改进
+
+- **客户端数据源完整性改善**：`xian client sync` 与 `xian client import-dir` 支持 APK 底包（`assets/`，标记 `apk_base`）与外部热更目录（`files/`，标记 `hotfix`）双源自动合并，热更同名文件严格覆盖底包，过滤无关广告缓存与本地存档；单目录缺失底包或局部 `--include` 提取时明确标记 `incomplete: true`，新增 `xian client inspect` 核查数据源覆盖，并在 `materialize` 时校验 SHA256 防止异内容残留。
+- **Lua 双位宽构建与逻辑身份去重**：新增 `xian lua build` 一键标准构建管线，自动执行 `Lua64` 全量解包与 `Lua32` 独有分片差集补全、按逻辑脚本名去重及共享增量反编译缓存；针对部分热更包中同一逻辑名同时存在小体积空壳与大体积正文的实测情况，保留字节数较大的版本并在 `lua64_content_conflicts` 与告警中如实记录冲突详情。
+- **配置表导出污染修复**：`xian lua tables` 与 `lua build` 默认严格限制仅导出 `config_lua` 配置脚本，隔离跳过 `managers/`、`window/`、`logic/` 等数千个非配置业务模块，消除伪空表对索引和统计的污染（仍保留 `--include-non-config` 显式开关）。
+- **全量索引与业务代码研究能力增强**：`master_index.json` 升级为全行扫描字段并集（不再仅采样首行），`function_index.json` 记录函数起止行号；新增未反编译字节码字符串/常量快搜（`xian lua bc-grep`）、大文件按函数名或行号区间精准切片（`xian lua extract-fn`）、带行号与内嵌换行切分的全文搜索（`xian search`）以及自然语言意图路由评分检索。
+- **版本差异与分片表分析改善**：`xian updates records` 与 `updates report` 支持导出文件名后缀漂移自动配对及 `*_partN` 分片合表主键对比，消除分卷顺延导致的假删增；当同一主键跨分片存在不一致数值时显式标记 `status: "shard_conflict"` 与冲突 ID，避免后写覆盖静默报零变更；新增非配置业务代码差异对比 `xian updates logic-diff`。
+- **资源定位与防覆盖导出**：新增 `xian assets locate` 解析 `assets_manifest.json` 按逻辑资源路径反查所属 `.unity3d` 包并支持直接导出；升级 `xian assets export` 支持贴图、Sprite、网格、Prefab 层级树（`hierarchy`）、序列化树（`typetree`）、CRI 音频与 USM 视频的防覆盖无冲突命名及可选同哈希去重清单。
+- **研究工具正确性修复**：
+  - **切磋拆场（`xian capture battles`）**：修正 `skill_hit` 技能 ID 下标读取位置，兼容扁平与嵌套 `attrib_update` 属性帧，默认掩码实体 RID。
+  - **秘境统计与反解（`xian research mijing`）**：关联指定渠道 `skill` 表过滤非神通伤害，拦截带 `_player_pk` / `_oppo` 镜像后缀的召唤物，支持传入 `--tables` 时自动读取 `calc.lua.json` 会心系数。
+  - **期望伤害与刷怪估算（`xian research pvp` / `sim-farm`）**：未知或空 `skill_classify_type` 不再默认套用神通乘区，支持结合导表动态组装技能倍率与跨境界压制；新增纯参数时间步刷怪草图 `sim-farm` 并修正引魔香加成计数。
+  - **结构化活动解析（`xian events analyze`）**：自动合并 `reward_part*` 与 `item` 外键名称，区分正式排期与 `*_no_public` 模板，将奖励拆分为固定、权重、自选与分段四类，对齐可重复与不放回窗口的数学期望公式。
+- **实验模型与客观事实明确区分**：所有研究与估算输出统一携带 `credibility`、`evidence_class` 与 `experimental` 元数据，严格区分客户端配置/样本计数（客观记录）、通用概率数学公式与实验性反解/连乘估算模型（标注 `not_a_proven_server_rule` / `hypothesis: true`，不冒充服务端真实结算）。
+- **Skill 研究工作流重建与新增通用技术参考文档**：升级全部 9 个标准 `SKILL.md`（移除非标 frontmatter，统一跨 Shell 启动器说明与防幻觉调查顺序），并在 `skills/*/references/` 下新增 11 份通用技术参考手册（覆盖 CLI 参数、Lua 解包与分片表、配置外键体系、资源清单结构、ZM 协议边界、客户端战斗系数、秘境统计、活动模式及版本审计规范）。
+- **多模拟器发现与 18 平台非侵入安装体系**：新增模块化模拟器静态发现与实例解析（覆盖 MuMu、雷电、夜神、蓝叠、逍遥、腾讯手游助手、应用宝电脑版及通用 ADB，严守不强杀/不替换现有 ADB 服务原则）；新增 18 个国内外 AI Agent 平台注册表、`xian install --dry-run`、共享物理目录去重、`--force` 自动备份清单、单技能/集合 ZIP 打包、中文/空格路径安全的跨 Shell 启动器及 Claude Desktop 本地安全只读 MCP 服务（`xian mcp-serve`）。
+- **独立安装与全量数据构建验证**：在包含中文与空格的隔离目录中完成从零安装、公开源反编译器 SHA256 校验下载及两套真实客户端全量双源构建验证：
+  - **正式服（`1.0.26081201`，APK + 热更双源）**：解包保留 8,613 个脚本（`Lua64` 8,046 热更 + 567 底包），反编译 8,546 个字节码 + 67 个明文（失败 0），导出 `config_lua` 配置表 3,416 张（非空 3,368、运行时生成 29、空表 19），隔离非配置脚本 5,197 个，建立函数索引 80,452 条。
+  - **证道服（`1.0.26112601`，APK + 热更双源）**：解包保留 8,931 个脚本（记录 3 处同名异内容包冲突并保留较大正文），反编译 8,864 个字节码 + 67 个明文（失败 0），导出 `config_lua` 配置表 3,541 张（非空 3,491、运行时生成 31、空表 19），隔离非配置脚本 5,387 个，建立函数索引 83,567 条；并完成 `1.0.26111901` 至 `1.0.26112601` 真实周更分片合表对比复验。
+- **用户试用与反馈体系**：新增公开玩家试用指南 `docs/alpha-test.md` 与 GitHub Issue 分类反馈模板。
 
 ## 0.1.2 (v0.1.2-alpha, 2026-11-08)
 

@@ -1,0 +1,52 @@
+name: 数据提取与解析问题
+description: 客户端快照同步/导入、Lua 解包反编译、配置导表、索引构建、版本差异、活动拆解或资源导出问题
+title: "[数据/解析] "
+labels: ["alpha-feedback", "data-pipeline"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **隐私与安全提醒**：**严禁上传**完整游戏客户端文件（APK / AssetBundle / 全量导表压缩包）、个人账号信息、未脱敏角色 RID 或私有会话抓包（`.pcap` / `cap.jsonl`）。仅提供版本号、表名/脚本名及脱敏后的命令摘要即可。
+
+  - type: input
+    id: version
+    attributes:
+      label: xian-skills 版本与游戏客户端版本
+      description: 运行 `xian --version` 的结果，以及渠道（正式服 official / 证道服 zhengdao）和游戏版本号
+      placeholder: "0.2.0a1 / 正式服 1.0.26081201"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: 运行环境与数据来源
+      description: Windows 版本、路径是否含中文/空格、数据是通过 `client sync` 还是 `client import-dir` 准备的、反编译器安装方式
+      placeholder: "Windows 11（含中文路径）/ client sync 双源快照 / tools decompiler --install"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 实际问题说明
+      description: 描述在同步、解包、反编译、导表、分片版本对比、活动外键拆解或资源导出中出现的异常或数据偏差
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤与命令参数
+      description: 贴出触发问题的具体 `xian` 子命令（隐去个人路径）
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 脱敏诊断摘要
+      description: 贴出 `client inspect`、`lua build` 统计摘要或具体报错信息（请勿粘贴整张游戏配置表原文或抓包帧）
+      render: text
+    validations:
+      required: true

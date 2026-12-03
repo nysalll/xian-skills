@@ -1,28 +1,57 @@
-# 首次使用
+# 首次使用与版本升级指南
 
-1. 安装 Python 3.10 或更新版本（勾选 `Add python.exe to PATH`）。
-2. 安装主流安卓模拟器（历史真机验证基准为 MuMu 模拟器 12，同时已在代码层兼容雷电、夜神、蓝叠、逍遥、腾讯手游助手、应用宝电脑版及通用标准 ADB 设备，各模拟器开启 ADB 说明见 [emulators.md](emulators.md)），从官方渠道安装《一念逍遥》（正式服或证道服），登录并完成热更新。
-3. 克隆本仓库后运行 `installers\windows\install.ps1`（也可先加 `-DryRun` 预览，或加 `-Platform <平台ID>` 指定你正在使用的 AI 客户端，如 `qoder-cn`、`trae-cn`、`codebuddy`、`cursor`、`claude-code` 等）。
-4. 运行 `.\.venv\Scripts\xian.exe platforms --detect` 查看本机识别到的 AI Agent 客户端，运行 `.\.venv\Scripts\xian.exe emulators` 查看本机识别到的安卓模拟器与多开实例。
-5. 运行 `.\.venv\Scripts\xian.exe doctor`。它会优先复用已运行的 ADB 服务并读取各模拟器配置端口，不死绑 `7555`，也不会强杀其他程序正在使用的 ADB。
-6. 只有一台明确在线设备时自动使用它；多台在线设备时命令返回退出码 `4` 并列出每台设备的序列号、模拟器品牌与实例名，选定后可通过 `xian init --device 127.0.0.1:<端口>` 保存或每次加 `--device`。
-7. 运行 `.\.venv\Scripts\xian.exe client discover`。正式服默认包名 `com.leiting.xian`，证道服默认 `com.leiting.m71`。只安装其中一个渠道完全正常，不会导致另一边失败。
-8. 运行 `.\.venv\Scripts\xian.exe verify` 做合成自检，再运行 `.\.venv\Scripts\xian.exe status` 查看通俗状态汇总和可直接提问的问题示例。
-9. 需要提取整包或增量文件时，先看 `xian client sync --help`，确认影响后再加 `--yes`。
+本指南适用于在 Windows 10/11 上首次安装 `xian-skills`（`v0.2.0-alpha.1` / `0.2.0a1`）或从 `v0.1.x-alpha` 升级的玩家。
 
-## 固定启动器与数据隔离
+## 1. 新用户首次安装
 
-安装完成后，跨 Shell 固定启动器位于 `%USERPROFILE%\.xian-skills\bin\`（原生支持中文用户名与空格路径）：
+1. 安装 Python 3.10 或更新版本（官方下载：`https://www.python.org/downloads/windows/`，勾选 `Add python.exe to PATH`）。
+2. 准备游戏客户端：在安卓模拟器中从官方渠道安装《一念逍遥》正式服（`com.leiting.xian`）或证道服（`com.leiting.m71`），登录并完成热更（只装其中一个渠道完全正常；各模拟器开启 ADB 方法见 [emulators.md](emulators.md)）；或准备本机已有的 APK 与外部 `files` 热更目录。
+3. 克隆仓库并执行初始化脚本（可先加 `-DryRun` 预览，或用 `-Platform <平台ID>` 指定你常用的 AI 客户端，如 `qoder-cn`、`trae-cn`、`codebuddy`、`cursor`、`claude-code` 等）：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1
+   ```
+4. 检查本机识别到的 AI Agent 平台与模拟器状态：
+   ```powershell
+   .\.venv\Scripts\xian.exe platforms --detect
+   .\.venv\Scripts\xian.exe emulators
+   .\.venv\Scripts\xian.exe doctor
+   ```
+   > `doctor` 与 `devices` 会优先复用已运行的 ADB 服务，不会强杀其他程序正在使用的 ADB。若同时开启了多个模拟器实例，命令会返回退出码 `4` 并列出序列号与实例名，选定后可通过 `xian init --device 127.0.0.1:<端口>` 保存。
+5. 配置数据目录与外部 LuaJIT 反编译器（仓库不内置 `.exe`，查看固定来源与 SHA256 校验值并确认后加 `--yes`）：
+   ```powershell
+   .\.venv\Scripts\xian.exe init --data-dir D:\xian-data
+   .\.venv\Scripts\xian.exe tools decompiler
+   .\.venv\Scripts\xian.exe tools decompiler --install --yes
+   ```
+6. 提取双源客户端快照并构建研究数据集：
+   ```powershell
+   .\.venv\Scripts\xian.exe client discover
+   .\.venv\Scripts\xian.exe client sync --channel official --yes
+   .\.venv\Scripts\xian.exe client inspect --channel official --snapshot latest
+   .\.venv\Scripts\xian.exe lua build --channel official --snapshot latest
+   ```
+   > 若已有本地 `files` 热更目录和 `base.apk`，可直接用 `xian client import-dir --channel official --src <files目录> --apk <base.apk>` 离线导入，无需连接模拟器。
+7. 运行 `.\.venv\Scripts\xian.exe status` 查看当前就绪的研究功能，随后即可在你的 AI 客户端中开始提问（试用题目与反馈模板见 [alpha-test.md](alpha-test.md)）。
+
+## 2. 从 `v0.1.x-alpha` 升级与数据兼容性
+
+1. **保留全部已有配置与快照**：升级不会删除 `%USERPROFILE%\.xian-skills\config.json`（`SCHEMA_VERSION = 1` 不变）、已有客户端快照、`blobs/`、抓包或研究目录。
+2. **更新代码、虚拟环境、启动器与技能文件（含新增 `references/` 手册）**：
+   ```powershell
+   git fetch --tags origin
+   git checkout v0.2.0-alpha.1
+   powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Force
+   ```
+   - 如果你之前使用 `-User` 安装过用户级全局技能，请补跑 `.\.venv\Scripts\xian.exe install --user --platform auto --force`（旧版技能会自动备份至 `%USERPROFILE%\.xian-skills\backup\`）。
+   - 如果你使用 WorkBuddy、豆包工作或 Claude Desktop 原生上传技能，请前往 `%USERPROFILE%\.xian-skills\dist\` 重新导入新生成的 `.zip` 包并新开对话会话。
+3. **补充双源快照与重建索引**：
+   - 旧版若仅拉取了外部 `files/` 目录而未合并 APK 底包，`client inspect` 会标记 `complete: false`。建议连接模拟器重新运行一次 `xian client sync --channel official --yes` 生成完整双源新快照（历史快照保留不动）。
+   - 请对最新快照重新执行一次 `xian lua build --channel official --snapshot latest`，以生成隔离非配置脚本后的干净导表、全行字段并集索引与带行号的函数索引。
+   - 如需释放可再生临时缓存，可执行 `.\.venv\Scripts\xian.exe cache clean --yes`。
+
+## 3. 跨 Shell 固定启动器
+
+安装完成后，可在任意目录直接调用 `%USERPROFILE%\.xian-skills\bin\` 下的启动器（完整支持中文用户名与空格路径）：
 - PowerShell：`& "$env:USERPROFILE\.xian-skills\bin\xian.ps1" status`
 - Windows CMD：`"%USERPROFILE%\.xian-skills\bin\xian.cmd" status`
 - Git Bash：`"$HOME/.xian-skills/bin/xian" status`
-
-用户配置与数据目录（`%USERPROFILE%\.xian-skills\`）和代码仓库完全分离，重新克隆或升级仓库不会覆盖历史快照与研究数据。
-
-重新检查环境：
-
-```powershell
-.\.venv\Scripts\xian.exe doctor
-.\.venv\Scripts\xian.exe verify --device-check
-.\.venv\Scripts\xian.exe status
-```

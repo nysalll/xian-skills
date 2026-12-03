@@ -141,6 +141,11 @@ def _index_table_dir(root: Path) -> dict[str, Path]:
 
 
 def _merge_shard_dicts(shard_files: list[tuple[int, Path]]) -> tuple[dict | None, list[str]]:
+    """Merge shard rows. Conflicting values for the same key are recorded and last shard wins.
+
+    A zero record-diff after last-wins is not a clean result when `overlaps` is non-empty:
+    an earlier shard can change while a later duplicate keeps the compared value identical.
+    """
     merged: dict[str, object] = {}
     overlaps: list[str] = []
     for _idx, fpath in sorted(shard_files, key=lambda x: x[0]):
@@ -179,9 +184,9 @@ def diff_table_tree(
     right_comp = check_corpus_completeness(None, right / "tables" if (right / "tables").is_dir() else right)
     completeness_warnings: list[str] = []
     if left_comp.get("present_table_count", 0) >= 50 and left_comp.get("missing_apk_canaries"):
-        completeness_warnings.append("左侧导表疑似缺失 APK 底包表（如 celebrity/daobao），不能将底包表差异误判为右侧新增。")
+        completeness_warnings.append("左侧导表缺少底包里常见的 celebrity.lua 或 achieve.lua，不能把这些表的差异写成右侧新增。")
     if right_comp.get("present_table_count", 0) >= 50 and right_comp.get("missing_apk_canaries"):
-        completeness_warnings.append("右侧导表疑似缺失 APK 底包表（如 celebrity/daobao），严禁将缺失表误判为版本删除！")
+        completeness_warnings.append("右侧导表缺少底包里常见的 celebrity.lua 或 achieve.lua，不能把缺表写成版本删除。")
 
     # Track suffix-drifted renames (`dress_new_part2.lua_.lua.json` -> `dress_new_part2.lua!.lua.json`)
     renamed_files = []
@@ -278,14 +283,21 @@ def diff_table_tree(
                     "changed": detail["changed"],
                 }
             )
-            if detail["added"] or detail["removed"] or detail["changed"]:
+            conflict_ids = sorted(set(l_ov + r_ov), key=_keysort)
+            if detail["added"] or detail["removed"] or detail["changed"] or conflict_ids:
                 rows.append(
                     {
                         "table": gbase,
                         "system": _system(gbase),
-                        "status": "changed",
+                        "status": "shard_conflict" if conflict_ids and not (detail["added"] or detail["removed"] or detail["changed"]) else "changed",
                         "merged_shards": [len(l_parts), len(r_parts)],
-                        "shard_overlaps": len(l_ov) + len(r_ov),
+                        "shard_overlaps": len(conflict_ids),
+                        "shard_conflict_ids": conflict_ids[:sample],
+                        "shard_conflict_note": (
+                            "同一主键在多个分片里的值不一致。合表对比保留较后分片的值，不能把净增删改当成完整结论。"
+                            if conflict_ids
+                            else ""
+                        ),
                         **detail,
                     }
                 )
@@ -406,9 +418,12 @@ def to_markdown(report: dict) -> str:
 
     for row in report["tables"]:
         shard_note = f" (合并分片 {row['merged_shards'][0]}->{row['merged_shards'][1]})" if row.get("merged_shards") else ""
-        if row["status"] == "changed":
+        if row["status"] in ("changed", "shard_conflict"):
+            conflict_note = ""
+            if row.get("shard_overlaps"):
+                conflict_note = f"，分片主键冲突 **{row['shard_overlaps']}**（样本 `{row.get('shard_conflict_ids', [])[:8]}`）"
             lines.append(
-                f"- [{row['system']}] `{row['table']}`{shard_note}：新增记录 **{row['added']}**，删除 **{row['removed']}**，字段变化 **{row['changed']}** (样本新增 ID: `{row.get('added_ids', [])[:8]}`)"
+                f"- [{row['system']}] `{row['table']}`{shard_note}：新增记录 **{row['added']}**，删除 **{row['removed']}**，字段变化 **{row['changed']}**{conflict_note} (样本新增 ID: `{row.get('added_ids', [])[:8]}`)"
             )
         elif row["status"] == "changed_list":
             lines.append(

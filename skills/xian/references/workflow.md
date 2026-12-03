@@ -29,7 +29,7 @@
 
 ## 5. 定量建模与实战抓包交叉验证
 - **PVP 与技能倍率**：用 `xian research pvp`（支持传入 `--tables` 与 `--skill-id` 动态组装倍率，传入 `--attack`/`--defense` 计算完整期望伤害流水线）。
-- **秘境怪物反推与刷怪效率**：对用户授权的秘境 `cap.jsonl` 运行 `xian research mijing` 获取分怪气血档位、神通暴击率、50% 封顶判定、Wilson 95% 安全会抗上界与普攻反解物攻；用 `xian research sim-farm` 模拟刷怪吞吐与合格 DPS。
+- **秘境怪物反推与刷怪草图**：对用户授权的秘境 `cap.jsonl` 运行 `xian research mijing`。气血档和命中次数是计数；会抗与物攻是模型，读输出里的 `credibility`。`sim-farm` 只按传入参数做时间步草图，不代替刷怪配置。
 - **活动与礼包拆解**：用 `xian events analyze` 展开 `reward_part*` 外键、区分必得/概率/自选与证道 `*_no_public` 排期；复杂凑档或蒙特卡洛模拟通过 `xian research init-script --name <专题>` 在研究目录 `outputs/` 中编写可复现验算脚本。
 - **周更全量审计**：同时运行 `xian updates records --relation same-channel`（自动处理后缀漂移与 `*_partN` 合表）、`xian updates logic-diff`（捕获非配置 Lua 公式/规则改动）和 `xian assets locate`（按 `assets_manifest.json` 定位新图标/立绘）。
 

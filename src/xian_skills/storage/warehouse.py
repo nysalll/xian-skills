@@ -138,8 +138,10 @@ class Warehouse:
             raise XianError(f"仓库里没有文件 {sha}")
         dest = Path(dest)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        if dest.exists():
+        if dest.is_file() and dest.stat().st_size == src.stat().st_size and sha256_file(dest) == sha:
             return dest
+        if dest.exists():
+            dest.unlink()
         try:
             os.link(src, dest)
         except OSError:
@@ -315,8 +317,9 @@ def import_tree(warehouse: Warehouse, channel: str, version: str, src: Path, sou
             "total_files": len(files),
         },
         "files": files,
-        "incomplete": False,
-        "complete": True,
+        "incomplete": True,
+        "complete": False,
+        "missing_sources": ["apk_base"],
         "scope": ["*"],
     }
     warehouse.commit_snapshot(channel, snap_id, manifest)

@@ -124,8 +124,9 @@ class SimFarmAndCaptureBattlesTests(unittest.TestCase):
             frames = [
                 {"ts": 10.0, "msg": ["show_battle_start", {}]},
                 {"ts": 10.1, "msg": ["appear", {"rid": "U06962831706C0016", "type": "user", "hp_max": 500000}]},
-                {"ts": 10.2, "msg": ["attrib_update", ["U06962831706C0016", [[0, "mp_attack", 99999, "equip"], [0, "mp_attack", 250000, "combat_user"]]]]},
-                {"ts": 11.0, "msg": ["skill_hit", ["U06962831706C0016", 5119, 1, "1001_player_pk1", 120000, 0, 0, [True]]]},
+                {"ts": 10.2, "msg": ["attrib_update", ["U06962831706C0016", "mp_attack", 1, 99999, "equip"]]},
+                {"ts": 10.3, "msg": ["attrib_update", ["U06962831706C0016", "mp_attack", 99999, 250000, "combat_user"]]},
+                {"ts": 11.0, "msg": ["skill_hit", ["U06962831706C0016", 999001, 5119, "1001_player_pk1", 120000, 0, 0, [True]]]},
                 {"ts": 12.0, "msg": ["show_battle_end", {}]},
             ]
             jf.write_text("\n".join(json.dumps(f) for f in frames) + "\n", encoding="utf-8")
@@ -139,6 +140,8 @@ class SimFarmAndCaptureBattlesTests(unittest.TestCase):
             c0 = res["battles"][0]["combatants"][0]
             self.assertEqual(c0["panel"]["mp_attack"], 250000)
             self.assertEqual(c0["crits_dealt"], 1)
+            self.assertEqual(c0["top_skills"][0][0], "5119")
+            self.assertNotIn("999001", serialized)
 
     def test_cli_init_persists_external_tool_paths(self):
         with tempfile.TemporaryDirectory() as tmp:

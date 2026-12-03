@@ -10,16 +10,15 @@
 | **功法 / 心法** | `inner_skill_new`、`inner_skill_levels_part1..N`、`inner_skill` | 底包常含 `inner_skill_new` 与 `curve.lua`；等级表按 `_partN` 分片 | `managers/inner_skill_mgr.lua` |
 | **古宝（升星/注灵/套装）** | `gubao`、`gubao_levels_part1..N`、`gubao_upgrade_part1..N`、`gubao_suit` | 升星与注灵分属 `levels` 与 `upgrade` 分片组 | `managers/gubao_mgr.lua` |
 | **本命法宝 / 铸宝 / 模具** | `talisman`、`talisman_mold`、`talisman_mold_stars`、`talisman_mold_levels`、`talisman_mold_enhance` | 模具词条通过 ID 关联至 `affix.lua` | `managers/talisman_mgr.lua` |
-| **法宝 / 装备 / 器纹** | `equip`、`fabao`、`weapon_pattern`、`equip_refine` | 法宝主动技同时在 `skill.lua` 中标为 `skill_classify_type="fabao"` | `managers/equip_mgr.lua` |
+| **法宝 / 装备** | `equip*`、`fabao*` | 法宝主动技在 `skill.lua` 里常见 `skill_classify_type="fabao"`。器纹表名先查 catalog，不要假设文件名 | `managers/equip_mgr.lua`、`managers/equip_affix_mgr.lua` |
 | **词条 / 状态 / 属性定义** | `affix`、`affix_rank`、`status`、`attrib`、`attrib_compatible`、`helper_tip` | `affix_rank` 等常驻 APK 底包；`attrib` 定义属性键与生效实体组 | `managers/combat_capacity_mgr.lua`、`managers/desc_mgr.lua` |
-| **小世界 / 本源 / 天道投影** | `benyuan`、`benyuan_levels`、`world`、`small_world` | 小世界技能分类为 `benyuan` | `managers/benyuan_mgr.lua` |
-| **仙术 / 道法 / 法则 / 领域** | `xianshu`、`law`、`field`、`lingyu` | 仙术技能分类为 `xianshu`，领域分类为 `lingyu` | `managers/xianshu_mgr.lua` |
-| **仙友 / 名人 / 好感度** | `celebrity`、`celebrity_levels_part1..N`、`celebrity_card*`、`celebrity_banquet*` | **`celebrity.lua` 常驻 APK 底包，部分 `celebrity_levels_part*` 仅存于 `Lua32`** | `managers/celebrity_mgr.lua` |
+| **小世界 / 本源** | `benyuan*`、`world*` | 小世界技能分类常见值为 `benyuan`。具体表名以 catalog 为准 | 在 `managers/` 中搜索 `benyuan` |
+| **仙术 / 领域** | `xianshu*`、`lingyu*` | 技能分类常见值为 `xianshu`、`lingyu` | `managers/xianshu_mgr.lua` 若存在；否则按函数名搜索 |
+| **仙友 / 好感度** | `celebrity`、`celebrity_levels_part*`、`celebrity_card*` | **`celebrity.lua` 常见于 APK 底包；部分 `celebrity_levels_part*` 只在 `Lua32`** | `managers/collect_celebrity_mgr.lua` 以及文件名含 `celebrity` 的管理器，不要假设只有一个 `celebrity_mgr.lua` |
 | **灵兽 / 仙灵 / 异兽** | `pet`、`pet_baby*`、`spirit`、`xianling`、`gvg_beast*` | 对应技能分类 `pet`、`xianling`、`gvg_beast` | `managers/pet_mgr.lua` |
-| **仙蛊 / 炼蛊** | `gu`、`gu_recipe`、`gu_lottery` | 含炼制配方与保底权重配置 | `managers/gu_mgr.lua` |
-| **道宝** | `daobao_basic`、`daobao_attribs`、`daobao_handbook` | 常驻 APK 底包，仅拉外部热更目录会缺失 | `managers/daobao_mgr.lua` |
+| **道宝** | `daobao_basic`、`daobao_attribs`、`daobao_handbook` | 常见于 APK 底包，只拉外部热更目录会缺 | 用 catalog 或 `bc-grep` 找引用，不要凭中文名猜模块文件名 |
 | **秘境 / 挂机 / 引魔香 / 诱妖烛** | `temple`、`monster`、`temple_refresh_new_part1..N`、`std_base_level_attribs`、`calc.lua` | **`temple_refresh_new_part*` 常为 `Lua32` 独有分片表** | `managers/temple_mgr.lua`、`managers/ashram_mgr.lua` |
-| **洞府 / 修炼 / 吐纳 / 炼丹** | `ashram*`、`alchemy`、`pill`、`plant` | 吐纳倍率与洞府加成逻辑常位于 `managers/ashram_mgr.lua` | `managers/ashram_mgr.lua` |
+| **洞府 / 修炼 / 吐纳** | `ashram*`、`plant*`、`elixir*` | 炼丹相关表名先查 catalog。洞府逻辑常见于 `managers/ashram_mgr.lua` | `managers/ashram_mgr.lua` |
 | **战斗公式系数 / 战力换算** | `calc.lua`、`capacity_calc`、`combat_const` | `capacity_calc` 为客户端战力评分权重，不可直接当作实战伤害收益 | `managers/combat_capacity_mgr.lua`、`managers/combat_const_mgr.lua` |
 | **天道大会 / 跨服赛事 / 八荒** | `tiandao*`、`gvg*`、`conquer*` | 赛制晋级线与界面文案常写在 `window/tiandao_*.lua` 与 `messages/msg_tiandao.lua` | `window/tiandao_qualifier.lua` |
 | **月活动 / 转盘 / 仙塔 / 礼包** | `common_activity*`、`activity_loop*`、`reward_part1..N`、`time_gift_pack`、`dynamic_gift_pack` | 证道服排期表带 `*_no_public` 后缀；奖励外键统一查 `reward_part1..N` | `window/common_activity_*.lua` |

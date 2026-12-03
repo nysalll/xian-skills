@@ -6,25 +6,24 @@ from pathlib import Path
 
 from xian_skills.lua.decrypt import normalize_logical_leaf
 
-# Canaries that ONLY exist in APK `assets/` when not recently hotfixed.
+# Filenames that were inside base.apk on official 1.0.26081201 after a dual-source build.
+# curve.lua and inner_skill_new.lua were already in the hotfix on that build, so they
+# do not prove the APK was merged. daobao_basic.lua / benyuan.lua were not in that client.
 APK_BASE_CANARIES: tuple[str, ...] = (
     "celebrity.lua",
-    "celebrity_card.lua",
-    "daobao_basic.lua",
-    "daobao_attribs.lua",
     "achieve.lua",
-    "curve.lua",
-    "inner_skill_new.lua",
 )
 
-# Canaries that ONLY have full data in `Lua32` (`Lua64` has only stubs or lacks them).
+# Large shards checked for presence. On official 1.0.26081201 both were inside Lua64,
+# so a hit does not prove the Lua32 delta copied anything.
 LUA32_ONLY_CANARIES: tuple[str, ...] = (
     "temple_refresh_new_part1.lua",
     "celebrity_levels_part1.lua",
 )
 
-# 106 canonical client `config_lua` tables covering all core gameplay systems
-# (encompassing all 94 resolved baseline tables + 12 APK/sharded system anchors).
+# Smoke canaries for a healthy export. This list is NOT the 183 report-cited
+# config tables from the original coverage audit. A passing check here does not
+# mean that historical research baseline is covered.
 CORE_CONFIG_TABLES: tuple[str, ...] = (
     "access.lua",
     "achieve.lua",
@@ -37,7 +36,7 @@ CORE_CONFIG_TABLES: tuple[str, ...] = (
     "all_gift_pack.lua",
     "attrib.lua",
     "beast_script_monster_attrib.lua",
-    "benyuan.lua",
+    "benyuan_config.lua",
     "bit_flag.lua",
     "blood_temple_refresh.lua",
     "blood_temple_refresh_4_diy.lua",
@@ -54,9 +53,8 @@ CORE_CONFIG_TABLES: tuple[str, ...] = (
     "common_activity_throw_knife.lua",
     "curve.lua",
     "daily_gift_pack.lua",
-    "daobao_attribs.lua",
-    "daobao_basic.lua",
-    "daobao_handbook.lua",
+    "daobao_line.lua",
+    "daobao_pve.lua",
     "dress_new_part2.lua",
     "dress_new_part4.lua",
     "dress_new_part5.lua",
@@ -91,7 +89,6 @@ CORE_CONFIG_TABLES: tuple[str, ...] = (
     "skill_common_effect.lua",
     "skill_mod.lua",
     "skill_new.lua",
-    "skill_trainable.lua",
     "skill_type.lua",
     "statistic_data.lua",
     "status.lua",
@@ -257,7 +254,7 @@ def check_corpus_completeness(lua_root: Path | None, tables_root: Path | None) -
         )
     if missing_lua32_canaries:
         warnings.append(
-            f"缺失 Lua32 独有分片表（{', '.join(missing_lua32_canaries)}），说明仅解包了 Lua64 而未执行 Lua32 独有逻辑表差集补全。"
+            f"未导出分片表（{', '.join(missing_lua32_canaries)}）。正式服 1.0.26081201 里这两张表在 Lua64 中；缺了它们只说明这几张表不在本次结果里。"
         )
     if missing_core_tables and not missing_apk_canaries and not missing_lua32_canaries:
         warnings.append(f"核心配置表存在 {len(missing_core_tables)} 项缺口：{', '.join(missing_core_tables[:8])}。")

@@ -119,7 +119,9 @@ class WarehouseTests(unittest.TestCase):
             code = main(["cache", "clean", "--yes", "--json"])
             self.assertEqual(code, 0)
             self.assertTrue(warehouse.has_blob(shared))
-            self.assertEqual(latest_complete(warehouse, "official")["id"], second["id"])
+            self.assertIsNone(latest_complete(warehouse, "official"))
+            self.assertFalse(right["complete"])
+            self.assertIn("apk_base", right["missing_sources"])
 
 
 class SnapshotRuleTests(unittest.TestCase):

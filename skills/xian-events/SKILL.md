@@ -7,7 +7,7 @@ description: >-
 
 # xian-events
 
-动手前必读 [references/event-lottery-and-giftpack-patterns.md](references/event-lottery-and-giftpack-patterns.md)，掌握 `reward_part1..N` 外键展开、`*_no_public` 证道排期、四类奖励分桶与保底数学期望公式。
+动手前读 [references/event-lottery-and-giftpack-patterns.md](references/event-lottery-and-giftpack-patterns.md)。外键展开、`*_no_public` 和奖励分桶按当前导表核对。保底公式是数学模型，输出里的 `not_a_proven_server_rule` 为真时不要写成该活动的服务器规则。
 
 ## CLI 调用入口
 

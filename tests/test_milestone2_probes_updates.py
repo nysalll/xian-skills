@@ -62,6 +62,26 @@ class UpdatesShardAndSuffixTests(unittest.TestCase):
             self.assertEqual(rw["removed"], 0)
             self.assertEqual(rw["changed"], 0)
             self.assertEqual(rw["added_ids"], ["15"])
+            self.assertEqual(rw["shard_overlaps"], 0)
+
+    def test_conflicting_shard_keys_are_not_a_clean_zero_diff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            left = root / "old"
+            right = root / "new"
+            left.mkdir()
+            right.mkdir()
+            # Part 1 changes key 20, but part 2 still carries the old value. Last-wins would hide the edit.
+            (left / "reward_part1.lua.json").write_text(json.dumps({"data": {"20": {"amount": 2}}}), encoding="utf-8")
+            (left / "reward_part2.lua.json").write_text(json.dumps({"data": {"20": {"amount": 9}}}), encoding="utf-8")
+            (right / "reward_part1.lua.json").write_text(json.dumps({"data": {"20": {"amount": 5}}}), encoding="utf-8")
+            (right / "reward_part2.lua.json").write_text(json.dumps({"data": {"20": {"amount": 9}}}), encoding="utf-8")
+            rep = diff_table_tree(left, right, {"label": "old"}, {"label": "new"}, "same-channel")
+            self.assertEqual(len(rep["tables"]), 1)
+            row = rep["tables"][0]
+            self.assertEqual(row["status"], "shard_conflict")
+            self.assertEqual(row["changed"], 0)
+            self.assertIn("20", row["shard_conflict_ids"])
 
     def test_logic_diff_ignores_config_and_tracks_changed_functions(self):
         with tempfile.TemporaryDirectory() as tmp:

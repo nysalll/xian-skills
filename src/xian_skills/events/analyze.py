@@ -124,11 +124,16 @@ def compute_pity_expectation(base_prob: float, pity_at: int, mode: str = "repeat
         return {
             "valid": True,
             "mode": "repeat",
+            "quantity": "expected_draws_until_hit",
+            "formula": "(1 - (1-p)^M) / p",
+            "scope": "truncated_geometric_model",
+            "not_a_proven_server_rule": True,
             "base_prob": round(base_prob, 6),
             "pity_at": pity_at,
             "expected_draws_per_hit": round(exp_draws, 4),
             "effective_rate": round(1.0 / exp_draws, 6),
             "prob_reach_hard_pity": round((1.0 - base_prob) ** (pity_at - 1), 6),
+            "note": "这是截断几何分布下的期望抽数。只有活动脚本写明保底按这个规则重置时才能当作该活动的抽数。",
         }
 
     if mode == "first_only":
@@ -137,11 +142,16 @@ def compute_pity_expectation(base_prob: float, pity_at: int, mode: str = "repeat
         return {
             "valid": True,
             "mode": "first_only",
+            "quantity": "expected_hit_count_in_window",
+            "formula": "M*p + (1-p)^M",
+            "scope": "window_hit_count_model",
+            "not_a_proven_server_rule": True,
             "base_prob": round(base_prob, 6),
             "pity_at": pity_at,
             "expected_hits_in_first_window": round(expected_hits_in_window, 4),
             "post_window_rate": round(base_prob, 6),
             "prob_rely_on_guarantee": round((1.0 - base_prob) ** (pity_at - 1), 6),
+            "note": "这是窗口内的期望命中件数，不是期望抽数。不要把它写成保底抽数。",
         }
 
     return {"valid": False, "mode": mode}

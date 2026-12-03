@@ -124,23 +124,40 @@ def extract_combat_battles(
                             if isinstance(item.get(pkey), (int, float)) and not isinstance(item.get(pkey), bool):
                                 current["attrib_panels"][rid][pkey] = item[pkey]
 
-            elif op == "attrib_update" and isinstance(body, list) and len(body) >= 2 and isinstance(body[1], list):
+            elif op == "attrib_update" and isinstance(body, list) and len(body) >= 4:
+                # Real captures use a flat row `[rid, key, old, new, channel]`.
+                # A nested `[rid, [[flag, key, value, channel], ...]]` batch is accepted too.
+                if isinstance(body[1], str):
+                    rows = [body]
+                    flat = True
+                elif isinstance(body[1], list):
+                    rows = body[1]
+                    flat = False
+                else:
+                    rows = []
+                    flat = False
                 rid = str(body[0] or "")
-                for row in body[1]:
+                for row in rows:
                     if not isinstance(row, list) or len(row) < 3:
                         continue
-                    chan = row[3] if len(row) >= 4 else None
-                    key, val = row[1], row[2]
+                    if flat:
+                        key, val = row[1], row[3] if len(row) > 3 else None
+                        chan = row[4] if len(row) > 4 else None
+                    else:
+                        key, val = row[1], row[2]
+                        chan = row[3] if len(row) >= 4 else None
                     if isinstance(key, str) and isinstance(val, (int, float)) and not isinstance(val, bool):
-                        # Prefer `combat_user` total panel over sub-channels
                         if chan in (None, "combat_user") or key not in current["attrib_panels"][rid]:
                             current["attrib_panels"][rid][key] = val
 
-            elif op == "skill_hit" and isinstance(body, list) and len(body) >= 6:
+            elif op == "skill_hit" and isinstance(body, list) and len(body) >= 5:
+                # Wire order used by authorized captures:
+                # [caster, cookie, skill_id, target, hp_damage, mp_damage, absorb, flags, ...]
+                # Index 1 is an opaque cookie. The skill id is index 2.
                 caster = str(body[0] or "")
-                skill_id = body[1]
-                hp_d = int(body[4]) if isinstance(body[4], (int, float)) else 0
-                mp_d = int(body[5]) if isinstance(body[5], (int, float)) else 0
+                skill_id = body[2] if len(body) > 2 else None
+                hp_d = int(body[4]) if len(body) > 4 and isinstance(body[4], (int, float)) and not isinstance(body[4], bool) else 0
+                mp_d = int(body[5]) if len(body) > 5 and isinstance(body[5], (int, float)) and not isinstance(body[5], bool) else 0
                 tot_d = hp_d + mp_d
                 flags = body[7] if len(body) > 7 and isinstance(body[7], list) else []
                 is_crit = bool(flags[0]) if flags else False
@@ -203,10 +220,15 @@ def extract_combat_battles(
         "ids_masked": not include_raw_ids,
         "battles": out_battles,
         "credibility": build_credibility(
-            data_completeness="complete" if out_battles else "partial",
-            verified_facts=["战斗场次切分、各实体命中伤害汇总与 combat_user 面板快照均直接提取自本地会话帧。"],
+            data_completeness="partial" if out_battles else "defaults_only",
+            verified_facts=["场次切分与命中计数来自本地 jsonl 帧；属性面板只保留帧里实际出现的键。"],
+            model_assumptions=[
+                "skill_hit 按 [施法者, cookie, 技能ID, 目标, 气血伤害, 真元伤害, 吸收, 标记] 解读；索引 1 不是技能 ID。",
+                "attrib_update 优先按 [rid, 属性键, 旧值, 新值, 通道] 解读，并优先保留 combat_user。",
+            ],
             unverified_boundaries=[
-                "仅下发了协议帧出现过的属性键（若某隐藏词条未随 get_player_info / attrib_update 同步，则面板快照中不会出现）。"
+                "协议若在其他客户端版本改了下标，本拆场结果需要对照当时的 msg_*.lua 或原始帧复核。",
+                "未随帧下发的属性不会出现在面板里。",
             ],
         ),
     }

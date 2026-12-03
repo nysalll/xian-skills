@@ -17,6 +17,7 @@ import math
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from xian_skills.credibility import build_credibility
 from xian_skills.errors import XianError
 from xian_skills.protocol.redact import mask_rid
 
@@ -175,19 +176,17 @@ def discover_warehouse_skill_map(warehouse_root: Path | None, channel: str = "of
     if warehouse_root is None:
         return {}, None
     root = Path(warehouse_root)
-    for ch in (channel, "official", "zhengdao"):
-        ptr = root / "indexes" / ch / "pointer.json"
-        if ptr.is_file():
-            try:
-                info = json.loads(ptr.read_text(encoding="utf-8"))
-                tdir = info.get("tables_dir")
-                if tdir and Path(tdir).is_dir():
-                    cmap, label = load_skill_classify_map(Path(tdir))
-                    if cmap:
-                        return cmap, label
-            except Exception:
-                continue
-    return {}, None
+    ptr = root / "indexes" / channel / "pointer.json"
+    if not ptr.is_file():
+        return {}, None
+    try:
+        info = json.loads(ptr.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}, None
+    tdir = info.get("tables_dir")
+    if not tdir or not Path(tdir).is_dir():
+        return {}, None
+    return load_skill_classify_map(Path(tdir))
 
 
 def _summarize_crit_group(rows: list[dict], c_fallback: float | None, min_hits: int = 3) -> dict:
@@ -433,9 +432,20 @@ def summarize_jsonl(
         for h in pr["raw_hits"]
         if h["tgt"] in pr["monsters"] and "_oppo" not in h["tgt"] and "_player_pk" not in h["tgt"]
     )
+    pk_tagged_monsters = sum(
+        1
+        for pr in parsed_rounds
+        for rid in pr["monsters"]
+        if "_player_pk" in rid or "_oppo" in rid
+    )
 
-    # Scene check: prevent PVP duels (even with `type=='monster'` summons!) or zero-monster captures from producing fabricated stats!
-    is_pvp_duel = (total_pvp_markers > 0 and pvp_hits > pve_monster_hits) or (total_monsters == 0 and (pvp_hits > 0 or total_users >= 2))
+    # Scene check: a duel can be mostly hits on summons. Those rids are excluded from
+    # pve_monster_hits, so comparing hit counts alone would accept the log as mijing.
+    is_pvp_duel = (
+        pk_tagged_monsters > 0
+        or (total_pvp_markers > 0 and pvp_hits > pve_monster_hits)
+        or (total_monsters == 0 and (pvp_hits > 0 or total_users >= 2))
+    )
     if total_monsters == 0 or is_pvp_duel:
         scene_type = "pvp_duel" if is_pvp_duel else "no_monster_combat"
         reason = (
@@ -718,7 +728,23 @@ def summarize_jsonl(
         "resist_estimate": overall_resist,
         "resist_cap": resist_cap(c_fallback),
         "damage_median": _median(damages),
-        "hypothesis": overall_resist is None and not any(m.get("R_est") is not None for m in monster_crit),
+        "hypothesis": True,
+        "credibility": build_credibility(
+            data_completeness="partial",
+            evidence_sources=[{"kind": "capture", "ref": str(path)}] + ([{"kind": "table", "ref": skill_table_used}] if skill_table_used else []),
+            verified_facts=[
+                "分组、命中次数和暴击次数来自本场 jsonl 的 appear / skill_hit 计数。",
+            ],
+            model_assumptions=[
+                "会抗反解使用内置系数 p=0.8、q=0.26 与 1%–50% 截断；未读取本场 calc.lua 时，这些系数可能与当前客户端不一致。",
+                "普攻物攻反解假定伤害高于 30% 保底，且未扣除 95%–105% 随机波动和其他减伤。",
+                "默认跳过技能 4700 与 5900，这条例外依赖已观察过的客户端版本，可用参数覆盖。",
+                "顶层 resist_estimate 把不同怪物混在一起，研究结论应使用 monster_crit / monster_tier_crit。",
+            ],
+            unverified_boundaries=[
+                "服务端结算、未下发的减伤和样本外怪物不在本报告的确定范围内。",
+            ],
+        ),
     }
 
 

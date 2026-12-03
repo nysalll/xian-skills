@@ -155,11 +155,13 @@ def unpack_dual_arch_bytecode(
         "lua64_kept": 0,
         "lua64_apk_overridden_by_hotfix_script": 0,
         "lua64_bundle_failures": 0,
+        "lua64_failed_bundles": [],
         "lua32_bundles": 0,
         "lua32_assets_seen": 0,
         "lua32_only_kept": 0,
         "lua32_duplicates_dropped": 0,
         "lua32_bundle_failures": 0,
+        "lua32_failed_bundles": [],
         "lj_count": 0,
         "plaintext_count": 0,
     }
@@ -170,8 +172,9 @@ def unpack_dual_arch_bytecode(
         stats["lua64_bundles"] += 1
         try:
             assets = extract_textassets_bytes(bdesc["loader"](), bundle_label=bdesc["name"])
-        except Exception:
+        except Exception as exc:
             stats["lua64_bundle_failures"] += 1
+            stats["lua64_failed_bundles"].append({"bundle": bdesc["name"], "error": f"{type(exc).__name__}: {exc}"})
             continue
         for aname, raw in assets:
             stats["lua64_assets_seen"] += 1
@@ -216,8 +219,9 @@ def unpack_dual_arch_bytecode(
         stats["lua32_bundles"] += 1
         try:
             assets = extract_textassets_bytes(bdesc["loader"](), bundle_label=bdesc["name"])
-        except Exception:
+        except Exception as exc:
             stats["lua32_bundle_failures"] += 1
+            stats["lua32_failed_bundles"].append({"bundle": bdesc["name"], "error": f"{type(exc).__name__}: {exc}"})
             continue
         for aname, raw in assets:
             stats["lua32_assets_seen"] += 1
@@ -437,11 +441,23 @@ def build_lua_workspace(
         warnings.extend(snap_completeness["warnings"])
     if completeness.get("warnings"):
         warnings.extend(completeness["warnings"])
+    unpack_failures = int(unpack_res["stats"].get("lua64_bundle_failures") or 0) + int(unpack_res["stats"].get("lua32_bundle_failures") or 0)
+    if unpack_failures:
+        warnings.append(f"有 {unpack_failures} 个 Lua 包解包失败，本次结果不能标成完整客户端。")
+    if tab_res.get("logical_collisions"):
+        warnings.append(
+            f"有 {tab_res['logical_collisions']} 个配置脚本归一化后撞了同一个表名，后一个未写入，避免静默覆盖。"
+        )
     if dec_res.get("fail", 0) > 0:
         warnings.append(f"存在 {dec_res['fail']} 个字节码文件反编译失败，详见 {src_dir / 'decompile_failures.json'}。")
 
     report = {
-        "ok": dec_res.get("fail", 0) == 0 and tab_res.get("fail", 0) == 0,
+        "ok": (
+            dec_res.get("fail", 0) == 0
+            and tab_res.get("fail", 0) == 0
+            and unpack_failures == 0
+            and not tab_res.get("logical_collisions")
+        ),
         "channel": channel,
         "version": final_version,
         "snapshot": snap_id,

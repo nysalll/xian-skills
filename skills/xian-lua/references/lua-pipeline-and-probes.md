@@ -14,7 +14,7 @@
 
 ## 2. `config_lua` 作用域隔离与静态表语法特性
 
-- 反编译根目录同时包含 `config_lua/`（纯配置表）与 `managers/`、`window/`、`controls/`、`messages/`（业务逻辑模块）。部分管理器模块顶层返回空表或常量字典，若对整个反编译树无差别导表，会混入约 20% 的假配置表。`xian lua tables` 与 `xian lua build` 默认启用 `config_lua` 隔离与模块特征检测（`module(...)`、`require`、函数定义拦截）。
+- 反编译根目录同时包含 `config_lua/` 与 `managers/`、`window/`、`controls/`、`messages/`。`xian lua tables` 与 `xian lua build` 默认只导出 `config_lua/`。不在该目录时，靠 chunk 路径和 `declare_module` 跳过业务模块。这不能保证每个返回表的脚本都是配置。
 - 客户端大型配置表常见三种压缩语法，静态解析器 `table_parser.py` 均已原生展开：
   1. **`__rt` 共享子表引用**：顶层定义 `local __rt_1 = {...}` 并在多行复用；
   2. **`__default_values` 元表默认值**：仅存储与默认值不同的稀疏字段，解析时自动合并默认值；

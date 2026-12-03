@@ -12,10 +12,10 @@
 
 - **客户端双源同步与快照完整性校验**：支持 MuMu（12 / X / 6）、雷电（3 / 4 / 9 / 14）、夜神（32 / 64 位）、蓝叠（4 / 5 / Hyper-V 国际版与国内版）、逍遥（MEmu）、腾讯手游助手（GameLoop）、应用宝电脑版及通用标准 ADB 设备（详见 [docs/emulators.md](docs/emulators.md)），自动识别正式服（`com.leiting.xian`）与证道服（`com.leiting.m71`），自动合并 APK 底包（`assets/`）与外部热更目录（`files/`），按内容寻址保存不可覆盖快照并提供 `client inspect` 完整性校验。
 - **Lua 双位宽标准管线与代码探针**：通过 `xian lua build` 一键执行“`Lua64` 全量 + `Lua32` 独有分片差集补全”、增量反编译缓存、仅导 `config_lua` 配置表与全字段/行号索引；提供未反编译字节码搜索（`bc-grep`）、大文件函数切片（`extract-fn`）、带行号与内嵌换行切分的全文搜索（`search`）及跨表引用追踪（`query --link`）。
-- **版本更新与跨渠道全审计**：自动处理导出文件后缀漂移配对与 `*_partN` 分片合表对比（彻底消除分卷平移假删增），并通过 `updates logic-diff` 审计 `managers/`、`window/` 非配置 Lua 业务代码变更。
-- **结构化活动与礼包分析**：自动合并展开 `reward_part1..N` 外键与 `item` 道具名，按期次隔离统计，配对正式排期与证道 `*_no_public` 排期，区分固定必得、权重随机、自选箱与境界分段，并提供保底期望与限时触发礼包（`time_gift_pack`）拆解。
+- **版本更新与跨渠道对比**：配对导出文件名后缀，并把 `*_partN` 合成一张表再比主键，避免分卷平移被看成整表删增。同一主键在多个分片里值不一致时会标成冲突，而不是给一个干净的净变更。`updates logic-diff` 比较 `managers/`、`window/` 等非配置 Lua。
+- **活动与礼包配置**：合并 `reward_part*` 与道具名，按期次分开，区分正式排期和 `*_no_public`，并把奖励分成固定、权重、自选和分段。保底数字是数学模型，不是某期活动已经被证明的服务器规则。限时礼包看 `time_gift_pack` 里实际写的字段。
 - **清单精准定位与无覆盖资源导出**：通过 `assets locate` 解析 `assets_manifest.json` 精准定位 `.unity3d` 包，支持贴图、Sprite、网格、Prefab 层级树（`hierarchy`）、序列化树（`typetree`）、CRI 音频与 USM 视频无覆盖导出。
-- **本机抓包、科学反推与定量建模**：在用户确认（`--yes`）后录制本机模拟器流量（支持 `-C` 与 `rotate_single` 双模式自动轮转）、切分切磋战斗并提取脱敏 `combat_user` 面板（`capture battles`）；提供按怪分档与 Wilson 95% 置信上界的秘境科学反推（`research mijing`）、秘境刷怪离散模拟（`research sim-farm`）及含攻防二次曲线、12 独立技能分类乘区与神通倍率动态组装的 PVP 计算管线（`research pvp`）。
+- **本机抓包与研究计算**：用户明确同意后才录流量。`capture battles` 按帧里的下标切场并脱敏。`research mijing` 统计分组气血和神通暴击，会抗与物攻是反解模型。`research sim-farm` 只按传入参数做时间步草图。`research pvp` 用配置里的系数和技能字段组装一个期望伤害模型，不代替服务器结算。输出里的 `credibility` 写了哪些是计数、哪些是假设。
 
 ---
 

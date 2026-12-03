@@ -35,7 +35,7 @@ description: >-
    xian research mijing --jsonl <cap.jsonl或目录> [--tables <导表目录>] --json
    xian research sim-farm --monster-hp 273833445 --dps 120000000 --aoe-targets 4 --spawn-capacity 6 --respawn-interval 5 --json
    ```
-   - `mijing` 自动按 `(秘境, 怪物名, class_id, 气血档)` 分组、仅统计 `skill_classify_type == "shentong"` 并默认剔除 `4700`/`5900`、识别 50% 暴击封顶、给出 Wilson 95% 会抗安全上界与普攻反解物攻，且自动拦截含召唤物的 PVP 切磋包并默认掩码玩家 RID。
+   - `mijing` 按 `(秘境, 怪物名, class_id, 气血档)` 分组。加载了技能表时只统计 `shentong`，并默认跳过 `4700`/`5900`（这条跳过规则要在报告里写明版本边界）。会抗和物攻是统计反解，不是服务端面板。带切磋镜像标记的记录会被拒绝。玩家 RID 默认掩码。输出里的 `credibility` 写了哪些数是计数、哪些是模型。
 4. **自定义验算脚本**：复杂机制模拟统一运行 `xian research init-script --name <专题名>`，在研究目录 `outputs/` 内编写可复现脚本，严禁将个人角色面板或特定版本答案硬编码进公共技能。
 
 进程动态模块探测仅限在用户明确同意后运行 `xian runtime probe --yes [--pid <PID>]`；所有结论须按四级证据分层输出并保留可信度边界说明。

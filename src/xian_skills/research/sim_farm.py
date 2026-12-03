@@ -1,7 +1,7 @@
-"""Generic parameterized discrete-event mijing monster-farming simulator.
+"""Parameterized discrete-time farming sketch.
 
-All monster HP, refresh intervals, AoE target caps, and incense decay rules are supplied via CLI/function parameters
-or read dynamically from user's local exported tables — zero hardcoded personal character stats or conclusions.
+Monster HP, respawn interval, AoE cap and incense extras come only from the caller.
+This function does not read game tables and does not reproduce a full skill cycle.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ def simulate_mijing_farming(
 
     t = 0.0
     kills = 0
-    incense_kills = 0
+    incense_spawns = 0
     idle_time = 0.0
     move_cooldown = 0.0
 
@@ -50,13 +50,12 @@ def simulate_mijing_farming(
                 next_timers.append(rem_after)
         respawn_timers = next_timers
 
-        # Bonus incense spawns if under hourly cap and spot has room
-        if incense_bonus_spawns > 0 and (incense_hourly_cap <= 0 or incense_kills < incense_hourly_cap):
-            while len(alive_hp) < cap + int(incense_bonus_spawns) and (
-                incense_hourly_cap <= 0 or incense_kills + len(alive_hp) < cap + incense_hourly_cap
-            ):
+        # Extra bodies above the base cap. The hourly cap counts these spawns, not every kill.
+        if incense_bonus_spawns > 0 and len(alive_hp) < cap + int(incense_bonus_spawns):
+            under_cap = incense_hourly_cap <= 0 or incense_spawns < incense_hourly_cap
+            if under_cap:
                 alive_hp.append(float(monster_hp))
-                break
+                incense_spawns += 1
 
         if not alive_hp:
             idle_time += step
@@ -81,8 +80,6 @@ def simulate_mijing_farming(
                     if new_hp <= 1e-9:
                         kills += 1
                         killed_now += 1
-                        if incense_bonus_spawns > 0 and (incense_hourly_cap <= 0 or incense_kills < incense_hourly_cap):
-                            incense_kills += 1
                         if len(alive_hp) - killed_now + len(respawn_timers) < cap:
                             respawn_timers.append(max(0.0, float(respawn_interval)))
                     else:
@@ -118,17 +115,18 @@ def simulate_mijing_farming(
         },
         "kills_total": kills,
         "kills_per_hour": round(kills_per_hour, 2),
-        "incense_bonus_kills": incense_kills,
+        "incense_bonus_kills": incense_spawns,
         "idle_waiting_respawn_seconds": round(idle_time, 2),
         "idle_ratio": round(idle_time / duration_seconds, 4),
         "single_target_ttk_seconds": round(single_ttk, 3),
         "saturation_ratio_estimate": round(saturation_ratio, 4) if saturation_ratio is not None else None,
         "qualified_dps_per_target_90pct": round(qualified_dps_90pct, 2),
         "credibility": build_credibility(
-            data_completeness="complete",
-            verified_facts=["离散时间模拟严格依据输入参数计算击杀吞吐量与等待刷新空闲占比。"],
+            data_completeness="defaults_only",
+            verified_facts=["击杀数、空闲时间和单目标击杀时间由本次传入的参数按固定时间步算出。"],
             model_assumptions=[
-                "默认群攻技能均匀覆盖前 aoe_targets 只在场怪物；实际游戏内神通冷却序列、走位地形与网络延迟会产生小幅波动。"
+                "这不是游戏内刷怪器。它不读 temple / monster 表，也不模拟技能冷却、走位和引魔香的真实规则。",
+                "qualified_dps_per_target_90pct 是一个粗略阈值，不是模拟收敛后的合格线。",
             ],
         ),
     }

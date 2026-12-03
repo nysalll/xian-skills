@@ -307,6 +307,23 @@ def export_tree(
         workers = min(8, max(2, os.cpu_count() or 4))
 
     candidates, dir_non_config_skipped = _discover_export_candidates(src, include_non_config)
+    seen_rel: dict[str, Path] = {}
+    unique_candidates: list[tuple[Path, str, str]] = []
+    logical_collisions: list[dict] = []
+    for lua_path, rel_json, arch in candidates:
+        previous = seen_rel.get(rel_json)
+        if previous is not None:
+            logical_collisions.append(
+                {
+                    "rel": rel_json,
+                    "kept": str(previous),
+                    "skipped": str(lua_path),
+                }
+            )
+            continue
+        seen_rel[rel_json] = lua_path
+        unique_candidates.append((lua_path, rel_json, arch))
+    candidates = unique_candidates
     cache_file = dest / ".tables_cache.json"
     prev_cache = _load_tables_cache(cache_file) if src.is_dir() else {}
     next_cache: dict[str, dict] = {}
@@ -488,6 +505,8 @@ def export_tree(
         "reexported_changed": reexported_changed,
         "stale_removed": stale_removed,
         "fail": fail,
+        "logical_collisions": len(logical_collisions),
+        "logical_collision_sample": logical_collisions[:10],
         "parser_version": TABLE_PARSER_VERSION,
         "pipeline_version": EXPORT_PIPELINE_VERSION,
         "completeness_note": (

@@ -368,15 +368,18 @@ def evaluate(values: dict, coefs: dict | None = None) -> dict:
         op_dmg_reduce = float(values.get("op_dmg_reduce_percent") or 0.0)
         general_zone = max(0.20, 1.0 + (dmg_bonus - op_dmg_reduce) / 100.0)
 
-        # Independent `skill_classify_type` multiplier zone (e.g. `shentong`, `fabao`, `benyuan`, `xianshu`, ...)
-        cls_type = str(
-            values.get("classify_type")
-            or (skill_assembly.get("skill_classify_type") if skill_assembly else None)
-            or "shentong"
-        )
+        # Do not invent `shentong` when the skill row has an empty classify or the caller omitted it.
+        raw_cls = values.get("classify_type")
+        if not raw_cls and skill_assembly:
+            raw_cls = skill_assembly.get("skill_classify_type")
+        cls_type = str(raw_cls).strip() if raw_cls else ""
         cls_bonus = float(values.get("classify_bonus_percent") or 0.0)
         op_cls_reduce = float(values.get("op_classify_reduce_percent") or 0.0)
-        classify_zone = max(0.20, 1.0 + (cls_bonus - op_cls_reduce) / 100.0)
+        if cls_type:
+            classify_zone = max(0.20, 1.0 + (cls_bonus - op_cls_reduce) / 100.0)
+        else:
+            cls_type = "unknown"
+            classify_zone = 1.0
 
         # Final damage amplification zone (最终增伤 / 最终减伤)
         final_bonus = float(values.get("final_bonus_percent") or 0.0)
@@ -404,12 +407,20 @@ def evaluate(values: dict, coefs: dict | None = None) -> dict:
             "expected_damage_per_cast": round(expected_per_cast, 4),
         }
 
+    loaded_bits = int(bool(coefs)) + int(skill_assembly is not None)
     result["credibility"] = build_credibility(
-        data_completeness="complete" if (coefs or skill_assembly) else "defaults_only",
+        data_completeness="partial" if loaded_bits else "defaults_only",
         evidence_sources=(skill_assembly["sources"] if skill_assembly else []),
-        verified_facts=["命中/会心/破防/格挡与跨境界衰减系数遵循客户端公开配置结构。"],
+        verified_facts=(
+            ["本次调用读到了本地技能表或调用方传入的系数表。"]
+            if loaded_bits
+            else []
+        ),
         model_assumptions=[
-            "攻防主干采用客户端二次曲线 max(0.3*A, A^2/(A+D_eff))；通用增减伤、12 分类增减伤与最终增减伤按独立乘区计算。"
+            "命中、会心、破防、格挡的代数形式使用 calc.lua 里能读到的系数名；系数未传入时用工具内置默认值。",
+            "二次攻防主干、30% 保底，以及通用/分类/最终三层相乘，是研究模型。客户端 receive_damage 收到的是已经算好的伤害数字，本函数不能代替服务端结算。",
+            "未识别 skill_classify_type 时分类乘区保持 1，不默认套用神通增伤。",
+            "期望伤害把命中、会心和格挡按独立概率相乘，不含技能段数、目标选择和隐藏上限。",
         ],
     )
     return result

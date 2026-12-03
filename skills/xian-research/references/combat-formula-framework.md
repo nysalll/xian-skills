@@ -1,6 +1,6 @@
 # 客户端战斗公式架构、12 独立技能分类乘区与神通倍率组装框架
 
-> **证据边界声明**：本文档描述《一念逍遥》客户端配置表（`calc.lua`、`skill*.lua`）与客户端 Lua 模块（`combat_capacity_mgr.lua`、`desc_mgr.lua`、`skill_mgr.lua`）中客观可读的计算结构，供建模与边际收益推导使用。客户端静态公式不等同于服务端实时战斗结算；涉及隐藏上限或服务端热修时，须以实战切磋/秘境抓包（`cap.jsonl`）交叉验证。
+> **证据边界**：`calc.lua` 里能直接读到命中、会心、破防、格挡的系数名和默认数值。`skill.lua` 里能直接读到 `attack_scale`、`level_attack_scale`、`skill_classify_type`。下面的整段相乘流水线是研究模型：客户端 `receive_damage` 收到的是已经算好的伤害，本页不能把模型输出写成服务端结算。未从当前版本 `calc.lua` 加载系数时，小数默认值只代表工具内置值。
 
 ## 1. 客户端基础比率换算公式（系数表 `calc.lua`）
 
@@ -20,7 +20,7 @@
 
 ## 2. 攻防二次曲线与 30% 保底主干
 
-客户端单次基础攻防主干并非简单加减法，而是**带 30% 保底的二次分式曲线**：
+研究模型里的基础攻防主干写成**带 30% 保底下限的二次分式**。这是模型假设，不是本页已经在客户端 Lua 里逐行闭合的结算函数：
 $$D_{\text{base}}(A, D_{\text{eff}}) = \max\!\left(0.30 \cdot A,\; \frac{A^2}{A + D_{\text{eff}}}\right)$$
 - **边际推论（客观数学性质）**：
   - 当 $D_{\text{eff}} > \frac{7}{3} A \approx 2.333\,A$ 时，$\frac{A^2}{A + D_{\text{eff}}} < 0.30\,A$，伤害掉入 **30% 保底区**——此时小幅增加破防若未能使有效防御跨出保底阈值，对基础伤害的边际提升为 `0`！
@@ -28,7 +28,7 @@ $$D_{\text{base}}(A, D_{\text{eff}}) = \max\!\left(0.30 \cdot A,\; \frac{A^2}{A 
 
 ## 3. 12 类独立技能分类乘区（`skill_classify_type`）
 
-在 `skill.lua` 中，每个主动伤害技能归属于客观的 `skill_classify_type` 分类之一（共 12 类）：
+在已检查的 `skill.lua` 中，非空 `skill_classify_type` 出现过下面 12 个值。空字符串更常见，遇到空分类时不要默认当成神通：
 - `shentong`（神通）、`fabao`（法宝）、`gvg_beast`（异兽）、`pet`（灵兽）、`benyuan`（本源/小世界）、`xianling`（仙灵）、`talisman`（本命铸宝）、`xianshu`（仙术）、`gubao`（古宝技）、`mishu`（秘术）、`lingyu`（领域）、`ghost`（鬼族召唤）。
 
 客户端伤害乘区按以下**独立相乘**层级组织（切勿将不同乘区的百分比直接相加）：

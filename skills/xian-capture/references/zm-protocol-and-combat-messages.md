@@ -29,19 +29,22 @@
   - `class_id` / `level` / `hp` / `hp_max` / `mp` / `mp_max`：模板 ID、等级与初始气血真元上限（**秘境怪物真实气血档位直接取自 `appear.hp_max`**）。
 
 ### 3.2 `attrib_update`（实体属性实时同步）
-- 结构：`["attrib_update", [rid, [[flag, attr_key, value, channel], ...]]]`
-- **通道铁律（极其重要）**：
-  - 第 4 列 `channel` 标识属性所属汇总层：对于玩家自身面板，**必须取 `channel == "combat_user"`**（代表进入战斗结算的角色总面板），切勿误取 `"equip"`、`"gubao"` 等局部子模块增量值！
-  - 结合帧时间戳 `ts` 可构建 `attr_key` 的时间序列（例如挂机途中触发状态增益前后的实时会心值）。
+- 已在授权抓包里反复出现的结构是扁平行：`["attrib_update", [rid, attr_key, old_value, new_value, channel]]`。
+- 另有一种批量嵌套写法会被工具接受：`["attrib_update", [rid, [[flag, attr_key, value, channel], ...]]]`。写自定义脚本时先看 `body[1]` 是字符串还是列表，不要只认其中一种。
+- **通道**：玩家总面板取 `channel == "combat_user"`。`"equip"` 等子通道是局部值，不能拿来反推会心或物防。
+- 结合帧时间戳 `ts` 可以做属性时间序列。这只说明该帧里下发过这个键。
 
-### 3.3 `skill_hit`（技能命中与伤害结算帧）
-- 常见结构：`["skill_hit", [caster_rid, skill_id, hit_seq, target_rid, hp_damage, mp_damage, absorb_or_shield, flags_list, ...]]`
+### 3.3 `skill_hit`（技能命中帧）
+- 与 `xian research mijing` 和 `xian capture battles` 一致的下标是：
+  `["skill_hit", [caster_rid, cookie, skill_id, target_rid, hp_damage, mp_damage, absorb, flags_list, ...]]`
 - 关键下标：
-  - `[0]` `caster_rid`：施法者 RID；
-  - `[1]` `skill_id`：技能配置 ID（关联 `skill.lua.json` 的主键 / `skill_id`，其中 `3000` 常为怪物普攻，`4700`/`5900` 为特殊机制技能）；
-  - `[3]` `target_rid`：受击目标 RID；
-  - `[4]` `hp_damage`：气血扣减量；`[5]` `mp_damage`：真元盾扣减量（总有效受击伤害为 `hp_damage + mp_damage`）；
-  - `[7]` `flags_list`：布尔/状态标记数组，其中 **`flags_list[0]` 为是否暴击（`bool`）**。
+  - `[0]` 施法者 RID；
+  - `[1]` 不透明 cookie，**不是技能 ID**；
+  - `[2]` 技能配置 ID（`3000` 常被当作怪物普攻，`4700` / `5900` 在秘境反推里默认跳过，这两条例外依赖观察过的版本）；
+  - `[3]` 目标 RID；
+  - `[4]` 气血伤害，`[5]` 真元伤害；
+  - `[7]` 标记列表，`[0]` 为是否暴击。
+- 客户端 `receive_damage` 收到的是已经算好的数字。该帧不能单独证明伤害公式。
 
 ### 3.4 切磋拆场与面板提取（`xian capture battles`）
 - 对包含多场切磋或秘境遭遇的 `cap.jsonl`，可直接运行：

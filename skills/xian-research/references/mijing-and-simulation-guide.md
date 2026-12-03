@@ -5,11 +5,11 @@
 从用户本人授权采集的秘境 `cap.jsonl` 反推怪物真实数值时，混算全场受击或漏筛技能类型会导致严重失真。`xian research mijing` 内置并严格执行以下客观统计规程：
 
 ### 1.1 场景校验与隐私保护
-- 自动检测 `show_battle_start`、`player_pk_op` 及 `*_player_pk*` / `*_oppo*` 切磋镜像标识。若输入实为含召唤物（`type == "monster"`）的 PVP 切磋记录，工具会拒绝将其当作秘境野怪反推假会抗。
+- 工具会拒绝：没有怪物的对打、玩家互打多于打怪、以及 rid 带有切磋镜像标记（player_pk / oppo）的实体。仅凭 `type == "monster"` 不能判断是秘境野怪还是切磋召唤物。
 - 输出默认将所有玩家十六进制 RID（如 `U0696...`）掩码脱敏，绝不明文落盘账号标识。
 
 ### 1.2 玩家面板通道与实时会心对齐
-- `attrib_update` 消息为 `[rid, [[idx, key, val, channel], ...]]`。玩家总面板必须优先取 **`channel == "combat_user"`**（严禁混取单件装备 `equip` 或局部子通道）。
+- 已观察的 `attrib_update` 是 `[rid, key, old, new, channel]`。玩家总面板取 **`channel == "combat_user"`**。不要把 `equip` 等子通道当成总面板。若 `body[1]` 是列表，那是另一种批量包法，先判断类型再取通道。
 - 玩家在挂机途中可能触发增益 Buff 改变会心值 $C(t)$。每记神通受击均按帧时间戳 `ts` 对齐受击时刻的最新实时会心 `C_at(ts)`。
 
 ### 1.3 严格神通命中过滤与例外技能排除
@@ -19,7 +19,7 @@
 ### 1.4 怪物气血分档、50% 暴击封顶与 Wilson 95% 置信上界
 1. **严格分组**：按 `(秘境名, 怪物名, class_id, level_hp)` 独立分组，自动拆分普通小怪、精英怪与诱妖烛刷出的妖蛾等不同气血档位。
 2. **反解公式与 50% 硬上限**：
-   - 客户端神通暴击率硬上限为 **50%**（对应 $p=0.8,\; q=0.26$）。
+   - 工具内置会心系数是 $p=0.8,\; q=0.26$，对应 `calc.lua` 里见过的默认值，区间上限 50%。`xian research mijing` 不会自动改读本场客户端的 `calc.lua`；版本若改了系数，反解会偏。
    - 当实测神通暴击率 $\hat{r} \ge 50\%$（或样本显著贴顶）时，点估计不再具有唯一解，此时怪物会抗满足刚触顶上界：
      $$R \le R_{\text{cap}} = \frac{q \cdot C}{2 - p} = \frac{0.26}{1.2}\,C \approx 0.2167\,C$$
    - 同时对二项分布 $(k, n)$ 计算 **Wilson 95% 置信区间下限 $r_{\text{low}}$**：只要 $r_{\text{low}} < 50\%$，代入反函数求得统计保守的**会抗 95% 安全上界 $R_{\text{upper}}$**，并给出打满 50% 暴击所需的安全会心推荐值 $C_{\text{cap}} = \frac{2 - p}{q}\,R_{\text{upper}} \approx 4.6154\,R_{\text{upper}}$。
@@ -42,4 +42,4 @@
    ```text
    xian research sim-farm --monster-hp <怪物气血> --dps <对单等效秒伤> --aoe-targets <群攻目标数> --spawn-capacity <刷新点容量> --respawn-interval <刷新间隔秒> --json
    ```
-   根据输出的 `kills_per_hour`、`idle_ratio`（等待刷新的空闲时间占比）与 `qualified_dps_per_target_90pct` 判断当前输出是否已达刷怪饱和线。
+   `kills_per_hour` 和 `idle_ratio` 只对这次传入的参数成立。`qualified_dps_per_target_90pct` 是粗略阈值，不是游戏里的合格攻击线。真实刷怪规则仍以配置表和抓包为准。

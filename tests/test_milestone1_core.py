@@ -245,6 +245,17 @@ class LuaPipelineComplexityTests(unittest.TestCase):
             updated_data = json.loads((out / "item_part1.lua.json").read_text(encoding="utf-8"))["data"]
             self.assertEqual(updated_data["1001"]["name"], "极品灵石")
 
+            # Normalized names that collapse to one stem must not overwrite each other silently.
+            cfg = root / "cfg" / "config_lua"
+            cfg.mkdir(parents=True)
+            (cfg / "item.lua").write_text("return { [1] = { name = 'kept' } }\n", encoding="utf-8")
+            (cfg / "item__other.lua").write_text("return { [1] = { name = 'dropped' } }\n", encoding="utf-8")
+            clash_out = root / "clash"
+            clash = export_tree(cfg.parent, clash_out)
+            self.assertGreaterEqual(clash["logical_collisions"], 1)
+            kept = json.loads((clash_out / "item.lua.json").read_text(encoding="utf-8"))["data"]
+            self.assertEqual(kept["1"]["name"], "kept")
+
     def test_decompile_plaintext_cache_and_stale_cleanup(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -348,6 +359,20 @@ class MijingAndProtocolTests(unittest.TestCase):
                 summarize_jsonl(pvp_cap, skills_source=tables, strict_scene=True)
             self.assertEqual(ctx.exception.payload["scene_check"]["scene_type"], "pvp_duel")
             self.assertIsNone(ctx.exception.payload["resist_estimate"])
+
+            # Summons typed as monster, with mirror rids, must not be inverted as mijing mobs.
+            summon_cap = root / "pvp_summon.jsonl"
+            summon_events = [
+                {"ts": 1.0, "msg": ["show_battle_start", {}]},
+                {"ts": 1.1, "msg": ["appear", {"rid": "U111111111", "type": "user", "name": "甲"}]},
+                {"ts": 1.2, "msg": ["appear", {"rid": "M9_player_pk1", "type": "monster", "name": "召唤物", "class_id": 9, "level_hp": 1, "hp_max": 999999}]},
+                {"ts": 2.0, "msg": ["skill_hit", ["U111111111", 7, 2001, "M9_player_pk1", 8000, 0, 0, [True]]]},
+            ]
+            summon_cap.write_text("\n".join(json.dumps(e) for e in summon_events), encoding="utf-8")
+            with self.assertRaises(XianError) as summon_ctx:
+                summarize_jsonl(summon_cap, skills_source=tables, strict_scene=True)
+            self.assertEqual(summon_ctx.exception.payload["scene_check"]["scene_type"], "pvp_duel")
+            self.assertIsNone(summon_ctx.exception.payload["resist_estimate"])
 
 
 class EventsComplexityTests(unittest.TestCase):

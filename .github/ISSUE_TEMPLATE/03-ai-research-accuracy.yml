@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: xian-skills 版本与游戏版本
-      description: `xian --version` 输出，以及所查询的客户端渠道与版本号
+      description: '`xian --version` 输出，以及所查询的客户端渠道与版本号'
       placeholder: "0.2.0a1 / 证道服 1.0.26112601"
     validations:
       required: true
@@ -30,7 +30,7 @@ body:
     id: question
     attributes:
       label: 你向 AI 提出的研究问题
-      description: 贴出你在干净会话中输入的原始问题
+      description: 请用虚构数据复述问题，不要上传账本或个人信息
     validations:
       required: true
 

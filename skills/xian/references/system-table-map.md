@@ -6,7 +6,7 @@
 
 | 游戏中文术语 | 核心配置表前缀 / 表名（位于 `tables/`） | 分片 / 架构注意 | 关联客户端代码模块（位于 `src/`） |
 | --- | --- | --- | --- |
-| **神通 / 技能** | `skill.lua`、`skill_addition_config`（研习）、`skill_attenuation`（跨境界衰减）、`curve.lua` | `skill.lua` 含 50+ 稀疏字段；分类字段为 `skill_classify_type` | `managers/skill_mgr.lua`、`managers/desc_mgr.lua` |
+| **神通 / 技能** | `skill.lua`、`skill_training`（研习）、`skill_addition_config`（仙界进阶）、`skill_attenuation`（跨境界衰减）、`curve.lua` | `skill.lua` 含 50+ 稀疏字段；分类字段为 `skill_classify_type` | `managers/skill_mgr.lua`、`managers/desc_mgr.lua` |
 | **功法 / 心法** | `inner_skill_new`、`inner_skill_levels_part1..N`、`inner_skill` | 底包常含 `inner_skill_new` 与 `curve.lua`；等级表按 `_partN` 分片 | `managers/inner_skill_mgr.lua` |
 | **古宝（升星/注灵/套装）** | `gubao`、`gubao_levels_part1..N`、`gubao_upgrade_part1..N`、`gubao_suit` | 升星与注灵分属 `levels` 与 `upgrade` 分片组 | `managers/gubao_mgr.lua` |
 | **本命法宝 / 铸宝 / 模具** | `talisman`、`talisman_mold`、`talisman_mold_stars`、`talisman_mold_levels`、`talisman_mold_enhance` | 模具词条通过 ID 关联至 `affix.lua` | `managers/talisman_mgr.lua` |

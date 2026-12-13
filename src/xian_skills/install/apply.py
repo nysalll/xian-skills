@@ -680,6 +680,8 @@ def install_skills(
 
 def format_install_report(payload: dict) -> str:
     mode_tag = "[预览模式 --dry-run，未写入任何文件]" if payload.get("dry_run") else "[安装完成]"
+    if not payload.get("dry_run") and payload.get("conflicts"):
+        mode_tag = "[部分技能未更新，保留本地副本]"
     platforms = ", ".join(payload.get("selected_platforms") or []) or "(无)"
     scopes = ", ".join(payload.get("scopes") or []) or "(无)"
     lines = [
@@ -717,7 +719,8 @@ def format_install_report(payload: dict) -> str:
     if conflicts:
         lines.append("同名冲突处理:")
         for c in conflicts[:10]:
-            lines.append(f"  - {c['path']} -> {c['action']}（如需备份并覆盖请加 --force）")
+            lines.append(f"  - {c['path']} -> {c['action']}")
+        lines.append("核对差异后再用 --force 备份并更新。使用 install.ps1 时对应 -Force。")
 
     dup_warns = payload.get("duplicate_warnings") or []
     if dup_warns:

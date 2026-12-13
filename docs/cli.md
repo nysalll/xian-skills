@@ -6,9 +6,11 @@
 | --- | --- |
 | 0 | 成功 |
 | 1 | 参数或输入不成立 |
-| 2 | 缺运行环境或外部依赖 |
-| 3 | 执行失败（如分区存储受限无法读取完整客户端；已有历史快照保持不变） |
+| 2 | 命令行用法错误、缺运行环境或外部依赖 |
+| 3 | 执行失败，或 `install --check` 检测到副本缺失、内容不同 |
 | 4 | 需要 `--yes` 明确授权，或存在多台在线设备需用 `--device` 指定 |
+
+下文 `xian` 代表仓库内的 `.\.venv\Scripts\xian.exe` 或已安装的启动器。已有数据可直接跳到[神通研习](#神通研习)或[机制研究](#机制研究活动与版本更新)。
 
 ## 环境、工具路径配置、多平台安装与本地 MCP
 
@@ -21,7 +23,7 @@ xian status [--no-device] [--device SERIAL]
 xian verify [--device-check] [--device SERIAL]
 xian tools decompiler [--install --yes]
 xian cache clean --yes
-xian install [--platform auto|all|a,b] [--project DIR] [--user] [--source DIR] [--force] [--dry-run]
+xian install [--platform auto|all|a,b] [--project DIR] [--user] [--source DIR] [--force] [--dry-run | --check]
 xian platforms [--detect] [--platform a,b] [--project DIR]
 xian mcp-serve
 xian mcp-config [--target-config FILE] [--write]
@@ -29,6 +31,7 @@ xian mcp-config [--target-config FILE] [--write]
 
 - `init` 写入 `config.json`（支持保存 `data_dir`、`adb_path`、`device`、`emulator_*`、`decompiler_path`、`vgmstream_path`、`ffmpeg_path`），并在 `XIAN_HOME` 下生成跨 Shell 启动器（`bin\xian.ps1`、`bin\xian.cmd`、`bin/xian`）。`init --yes` 仅在虚拟环境内安装 `msgpack`、`pycryptodome` 和 `UnityPy`。
 - `install` 默认按 `--platform auto` 非侵入分发全部 9 个技能及其 `references/` 领域手册；`--dry-run` 仅预览不写盘。
+- `install --check` 只对比指定范围的目录和源码，包括参考文件，不写安装记录。与 `--force` 互斥。ZIP 导入状态需在客户端确认。
 - `mcp-serve` 启动基于标准库 stdio 的本地只读 MCP 服务（严格隔离 `captures/` 且禁用所有 `--yes` 写操作）。
 
 ## 客户端双源同步与快照完整性检查
@@ -83,7 +86,31 @@ xian assets locate --q TEXT [--manifest PATH] [--bundle-dir DIR] [--channel offi
 xian assets export --input PATH --output DIR [--kind all|texture|mesh|audio|video|hierarchy|typetree] [--dedupe-identical] [--limit N]
 ```
 
-## 机制研究、活动外键拆解与版本更新全审计
+## 从配置定位图标
+
+![研习心得的道具 ID 74009 对应图标 65021，琳琅仙玉 708400 对应 N708400，天罚的技能 ID 12084 对应 20421](assets/icon-lookup.webp)
+
+先在 `item` 或 `skill` 里找记录，再拿 `icon` 查资源清单。比如研习心得是道具 `74009`，但它用的是 `Item/65021.png`。琳琅仙玉的 `N708400` 要保留字母前缀。
+
+```powershell
+xian assets locate --manifest .\assets_manifest.json --bundle-dir .\Bundle --q "Icons/Item/65021.png" --json
+```
+
+在自己的客户端文件目录运行，核对 `asset_path` 和 `bundle_name`。若 `local_bundle_path` 为空，说明找到了清单记录，尚未定位到本地资源包。这条命令不导出图片。
+
+## 神通研习
+
+用同一版本的 `skill` 与 `skill_training` 导表。先查名称、职业和技能 ID，确认研习等级与神通等级。以下只读比较研习 9 → 10 → 11：
+
+```text
+xian research training --tables <导表目录> --skill-id 5134 --from-level 9 --to-level 11 --json
+```
+
+`steps` 列出每级的门槛、材料、倍率列、沿用的节点和相对上一级的变化。只统计当前等级之后的消费；`cost_by_item` 为空值时检查 `unknown_cost_levels`。遇到状态类神通要另查 `apply_status`，倍率不变不等于没有收益。
+
+按 `type` 选 `hp_attack_scale` 或 `mp_attack_scale`，再加不超过目标级的最近节点值。请用当前版本 `skill_mgr` 的读取逻辑核实此算法。`research pvp --addition-rank` 是仙界进阶阶数，不能代替研习等级。
+
+## 机制研究、活动与版本更新
 
 ```text
 xian research run --question TEXT --catalog DIR [--lua-root DIR] [--channel CH] [--output DIR]
@@ -102,3 +129,18 @@ xian updates history --channel official|zhengdao
 ```
 
 客户端系数与展示逻辑不代表服务器最终权威结算；所有研究命令输出中的可信度边界与 `limitation` 必须保留。
+
+## 个人账本与目标试算
+
+可选。按 `--profile 角色代号`（缺省为“默认”）和资源分开记账。`xian player demo` 仅用内存示例。
+
+```text
+xian player record --item 研习心得 --date 2025-01-01 --opening 30 --income 6
+xian player record --item 研习心得 --date 2025-01-02 --expense 12
+xian player goal --item 研习心得 --target 48
+xian player plan --item 研习心得 --days 7 --spend 12 --spend 24
+```
+
+- `record` 保存全天合计，首日须给期初余额。日期默认今天，收支默认 0，数量均为非负整数。可补记首日至今天的缺日。重复提交不累加；更正时用 `--replace` 给完整合计。若导致某天余额为负则回滚。
+- `goal` 保存目标总量。`plan` 只读，每个 `--spend` 独立试算，超过余额即不可行。
+- 余额取全部记录，日均净增按最后记录日往前 `--days` 天内的实际覆盖天数计算（默认 7，可选 1–366）。缺日、不足两天或净增非正时不预测；可用 `--daily` 指定假设。`--json` 中 `days: null` 表示无法预测，`0` 表示已达标。

@@ -42,6 +42,7 @@ class DeviceSelectionAndCompatibilityTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         os.environ["XIAN_HOME"] = str(self.root / "home")
+        os.environ.pop("XIAN_CONFIG", None)
         os.environ["XIAN_DATA"] = str(self.root / "data")
 
     def tearDown(self):

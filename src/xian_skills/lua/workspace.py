@@ -9,13 +9,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import shutil
 import zipfile
 from pathlib import Path
 
 from xian_skills.client.sync import inspect_snapshot_completeness, normalize_apk_asset_rel, parse_version_text
-from xian_skills.errors import EnvError, XianError
+from xian_skills.errors import XianError
 from xian_skills.lua.decompile import decompile_tree
 from xian_skills.lua.decrypt import (
     extract_textassets_bytes,
@@ -107,7 +106,6 @@ def _iter_local_lua_bundles(src: Path, apk: Path | None, tag: str) -> tuple[list
             )
 
     for apk_path in apk_files:
-        apk_prefix = f"assets/{tag}/"
         with zipfile.ZipFile(apk_path, "r") as zf:
             if not detected_ver:
                 try:

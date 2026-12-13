@@ -6,7 +6,6 @@ import io
 import json
 import os
 import subprocess
-import sys
 import tempfile
 import unittest
 import zipfile
@@ -14,14 +13,11 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-
 from xian_skills.cli.main import main
 from xian_skills.errors import XianError
 from xian_skills.install import apply as apply_mod
 from xian_skills.install.apply import install_skills, make_zip, skills_source
-from xian_skills.install.registry import KNOWN_SKILL_NAMES, PLATFORM_SPECS, REGISTRY
+from xian_skills.install.registry import KNOWN_SKILL_NAMES, PLATFORM_SPECS
 
 
 class InstallAndDedupeTests(unittest.TestCase):
@@ -48,6 +44,32 @@ class InstallAndDedupeTests(unittest.TestCase):
         os.environ.clear()
         os.environ.update(self._orig_env)
         self.tmp.cleanup()
+
+    def test_check_compares_scopes_without_writing_then_force_repairs(self):
+        def check(code):
+            output = io.StringIO()
+            with redirect_stdout(output):
+                actual = main(["install", "--project", str(self.project), "--user",
+                               "--platform", "cursor", "--check", "--json"])
+            self.assertEqual(actual, code, output.getvalue())
+            return json.loads(output.getvalue())
+
+        self.assertEqual({row["state"] for row in check(3)["differences"]}, {"missing"})
+        self.assertFalse((self.project / ".cursor").exists())
+        backup = self.app_home / "backup"
+        install_skills(self.source, self.user_home, self.project, ["cursor"], backup_root=backup)
+        self.assertTrue(check(0)["ok"])
+        changed = self.user_home / ".cursor" / "skills" / "xian" / "references" / "workflow.md"
+        changed.write_text("local customization", encoding="utf-8")
+        diff = check(3)["differences"]
+        self.assertEqual(len(diff), 1)
+        self.assertEqual((diff[0]["scope"], diff[0]["state"]), ("user", "different"))
+        self.assertEqual(changed.read_text(encoding="utf-8"), "local customization")
+        self.assertFalse((self.app_home / "install.json").exists())
+        self.assertFalse(backup.exists())
+        install_skills(self.source, self.user_home, self.project, ["cursor"], force=True, backup_root=backup)
+        self.assertTrue(check(0)["ok"])
+        self.assertTrue((backup / "manifest.jsonl").is_file())
 
     def test_every_directory_platform_project_and_user_install(self):
         dir_specs = [spec for spec in PLATFORM_SPECS if "project" in spec.supported_scopes]

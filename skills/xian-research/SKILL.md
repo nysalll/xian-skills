@@ -1,54 +1,27 @@
 ---
 name: xian-research
-description: >-
-  研究《一念逍遥》的配置、战斗代码和授权抓包。默认从当前版本的表和 Lua 取证。
-  伤害估算、会抗反解和刷怪草图是实验命令，不能当成已经证实的服务器规则。
-  当用户要查技能、词条、秘境样本或版本里的战斗配置时使用。
+description: 研究《一念逍遥》神通研习、功法突破、词条生效、秘境效率与战斗机制。按当前账号比较跨节点收益，核对配置、客户端函数与已有实测。
 ---
 
 # xian-research
 
-默认路径是查当前客户端，不是先跑实验公式。
+先分辨玩家在问“怎么生效”还是“下一步怎么点”。前者先查规则；后者把当前档、下一档和能改变结果的临界点放在一起算。只追问会改变选择的条件。
 
-1. 用 `xian query`、`xian search`、`xian lua extract-fn` 找到表记录和函数。
-2. 引用时写上渠道、版本、`表:主键:字段` 或 `文件:函数:行号`。
-3. 只有用户要做数值估算时，才使用下面的实验命令。引用输出前先读 `experimental` 和 `evidence_class`。`D` 类结果不能写成游戏规则。
+## 按机制取证
 
-需要公式或样本口径时再读：
-- [references/combat-formula-framework.md](references/combat-formula-framework.md)
-- [references/affix-scope-verification.md](references/affix-scope-verification.md)
-- [references/mijing-and-simulation-guide.md](references/mijing-and-simulation-guide.md)
+- **神通研习**：从 `skill` 确认 ID、职业和 `type`。用 `xian research training --tables <目录> --skill-id <ID> --from-level <当前研习级> --to-level <目标研习级> --json`。在本版 `skill_mgr` 核对 `get_trainable_skill_attack_scale`、`calc_skill_attack` 和调用方。比较节点前、节点、节点后，列出各级心得和神通等级要求。检查状态变化；只在读法吻合时采用工具换算。仙界进阶是另一条线。
+- **功法**：区分领悟、节点、层突破、整本加成和外围增幅。由 `inner_skill_bonus` 追到 `affix`、`attrib` 或专用计算分支。末层倍率具体乘的是哪个小计？取整在何处？分别试普通功法和活动功法。只计当前进度到目标档的新增消耗，把前置门槛另列。
+- **增减伤**：分开触发者、实际造成伤害的技能、承受者和状态。查子技能与专属说明，寻找同分类例外。只看 `skill_classify_type` 无法排除额外加成。见 [词条](references/affix-scope-verification.md) 和 [战斗公式](references/combat-formula-framework.md)。
+- **挂机**：先问地图与目标，区分击杀数、有效掉落和单位时间收益。对照刷新批次、出手顺序、冷却、目标数及溢伤。现有样本固定地图、时长和其他条件后再比。见 [秘境](references/mijing-and-simulation-guide.md)。
 
-## CLI 调用入口
+## 工具没有覆盖的情况
 
-不要假设当前工作目录在源码仓库或 `xian` 已加入 `PATH`，按当前 Shell 调用启动器（可用 `xian research --help` 查参数）：
+`xian research analyze --question "<问题>" --json` 给检索建议；`research run` 会写证据文件，结果只供定位。需要逐行统计时用 `research init-script --name <专题>` 建脚本，记录版本、样本数、缺失项、反例和复算方法。先用一个可手算案例验算法，再批量跑。结论与老报告冲突时先对照版本和输入。
 
-- **PowerShell**：`& (Join-Path $(if ($env:XIAN_HOME) { $env:XIAN_HOME } else { Join-Path $HOME ".xian-skills" }) "bin\xian.ps1") <子命令>`
-- **Windows CMD**：`"%USERPROFILE%\.xian-skills\bin\xian.cmd" <子命令>`（自定义 `XIAN_HOME` 时用 `"%XIAN_HOME%\bin\xian.cmd"`）
-- **Git Bash / POSIX sh**：`"${XIAN_HOME:-$HOME/.xian-skills}/bin/xian" <子命令>`
+实测可验证特定条件下的现象，不能凭配置推定服务端结算。`pvp`、`mijing`、`sim-farm` 的估算要说明适用条件。新采集或进程探测须说明影响并经明确同意才可加 `--yes`。
 
-## 取证
+下文 `xian` 代表本地启动器。按所在 Shell 选一条，参数追加在末尾：
 
-```text
-xian research run --question "<原问题>" --catalog <索引目录> [--lua-root <源码目录>] --json
-```
-
-`run` 只收集候选表、样例行和代码片段，不回答机制对错。词条是否生效，要自己走完载体、affix 或 status、attrib、说明文本和 Lua。缺任何一步就写「当前无法判断」。
-
-## 实验命令
-
-这些命令的数字是估算。没有面板或样本时不要比较谁更强。
-
-```text
-xian research pvp --attack <攻击> --defense <防御> --tables <导表目录> --coefs <calc.lua.json> --skill-id <ID> --json
-xian research mijing --jsonl <cap.jsonl> --tables <导表目录> --json
-xian research sim-farm --monster-hp <气血> --dps <秒伤> --spawn-capacity <容量> --respawn-interval <秒> --json
-```
-
-- `pvp`：命中和会心系数在传入 `calc.lua.json` 时来自该表。二次曲线、30% 下限和分类连乘是假设，输出里 `quadratic_floor_and_multiplier_product` 为 `D`。
-- `mijing`：分组、命中数、暴击数是计数。会抗和物攻是反解。传入导表目录时会读取其中的 `calc.lua.json`；没有这张表就用内置系数，并在 `crit_coefficients.source` 写明。镜像标记的记录会被拒绝。玩家标识默认掩码。
-- `sim-farm`：只按参数做时间步。它不读刷怪表。
-
-复杂估算用 `xian research init-script --name <专题名>` 写在研究目录里，不要把某次角色面板写进技能。
-
-进程动态模块探测仅限在用户明确同意后运行 `xian runtime probe --yes [--pid <PID>]`；所有结论须按四级证据分层输出并保留可信度边界说明。
+- PowerShell：`& (Join-Path $(if ($env:XIAN_HOME) { $env:XIAN_HOME } else { "$HOME\.xian-skills" }) 'bin\xian.ps1')`
+- CMD：`"%USERPROFILE%\.xian-skills\bin\xian.cmd"`，自定义目录用 `"%XIAN_HOME%\bin\xian.cmd"`
+- Bash：`"${XIAN_HOME:-$HOME/.xian-skills}/bin/xian"`

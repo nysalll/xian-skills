@@ -12,7 +12,6 @@ import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from xian_skills.cli.main import main
 from xian_skills.client.sync import (
     import_directory,
     inspect_snapshot_completeness,
@@ -26,7 +25,6 @@ from xian_skills.errors import XianError
 from xian_skills.events.analyze import analyze as analyze_events, compute_pity_expectation
 from xian_skills.lua.decompile import compute_decompile_cache_key, decompile_tree
 from xian_skills.lua.decrypt import normalize_logical_leaf, normalize_lua_identity, xor_m71
-from xian_skills.lua.diagnostics import check_corpus_completeness
 from xian_skills.lua.pipeline import build_index, export_tree
 from xian_skills.lua.workspace import unpack_dual_arch_bytecode
 from xian_skills.protocol.redact import mask_rid, redact
@@ -228,7 +226,7 @@ class LuaPipelineComplexityTests(unittest.TestCase):
             self.assertTrue((out / "item_part1.lua.json").is_file())
 
             # Full-record sparse field union check (`special_tag` only exists on record 1002!)
-            idx = build_index(src, out, root / "index")
+            build_index(src, out, root / "index")
             tbl_meta = next(t for t in json.loads((root / "index" / "master_index.json").read_text(encoding="utf-8"))["tables"] if "item_part1" in t["rel"])
             self.assertIn("special_tag", tbl_meta["fields"])
             self.assertEqual(tbl_meta["shard_group"], "item")

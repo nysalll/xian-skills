@@ -285,6 +285,7 @@ def cmd_verify(args):
     cfg = _cfg(args)
     _warehouse(cfg)
     result = record_suite(cfg.data_dir, run_suite())
+    exit_code = 0 if result["ok"] else 1
     device = None
     if args.device_check:
         try:
@@ -297,7 +298,8 @@ def cmd_verify(args):
                     verified.append(f"{client['channel']} {client['version']['current']}")
             if verified:
                 save_cap(cfg.data_dir, "client_version", "verified", "; ".join(verified) + f" on {adb.serial}")
-            if not verified:
+            else:
+                exit_code = 2
                 installed = [row["channel"] for row in (found.get("clients") or []) if row.get("installed")]
                 if installed:
                     result["device_note"] = "客户端已安装，但没有读到 version.txt。"
@@ -305,12 +307,17 @@ def cmd_verify(args):
                 else:
                     result["device_note"] = "设备在线，但没有安装已配置的游戏包。"
                     save_cap(cfg.data_dir, "client_version", "ready", result["device_note"])
-        except (XianError, EnvError, NeedConfirm) as exc:
+        except XianError as exc:
+            exit_code = exc.code
             device = {"error": str(exc)}
-            save_cap(cfg.data_dir, "client_version", "failed", str(exc))
+            if isinstance(exc, NeedConfirm):
+                result["confirm"] = True
+            else:
+                save_cap(cfg.data_dir, "client_version", "failed", str(exc))
+    result["ok"] = exit_code == 0
     result["device"] = device
     _print(result, args.json)
-    return 0 if result.get("ok") else 1
+    return exit_code
 
 
 def cmd_client_discover(args):
@@ -332,6 +339,8 @@ def cmd_client_import(args):
 
 
 def cmd_client_sync(args):
+    if not args.yes:
+        raise NeedConfirm(f"将把 {args.channel} 客户端文件复制到本地数据目录并保存新快照。确认后加 --yes。")
     from xian_skills.client.sync import sync_device
 
     cfg = _cfg(args)
@@ -774,6 +783,14 @@ def cmd_research_mijing(args):
     return 0
 
 
+def cmd_research_training(args):
+    from xian_skills.research.training import compare_training, format_training
+
+    result = compare_training(_p(args.tables), args.skill_id, args.from_level, args.to_level)
+    _print(result, args.json, format_training(result))
+    return 0
+
+
 def cmd_research_pvp(args):
     from xian_skills.research.pvp import coefs_from_table, evaluate, load_coef_note
 
@@ -965,6 +982,14 @@ def cmd_research_run(args):
     return 0
 
 
+def cmd_player(args):
+    from xian_skills.player import format_report, run
+
+    result = run(args, None if args.action == "demo" else _cfg(args).data_dir)
+    _print(result, args.json, format_report(result))
+    return 0
+
+
 def cmd_cache_clean(args):
     if not args.yes:
         raise NeedConfirm("只会删除数据目录里的 cache。快照、抓包和研究笔记会保留。确认后加 --yes。")
@@ -980,7 +1005,9 @@ def cmd_install(args):
     user_home = user_profile_dir()
     proj_path = _p(args.project) if args.project else None
     install_user = bool(args.user or not args.project)
-    dry_run = bool(getattr(args, "dry_run", False))
+    dry_run = args.dry_run or args.check
+    if args.check and args.force:
+        raise XianError("--check 只检查副本，不能与 --force 一起使用。")
 
     selection = parse_platform_selection(
         args.platform,
@@ -1015,6 +1042,27 @@ def cmd_install(args):
             pid for pid, det in selection["detections"].items() if det.get("detected")
         ]
 
+    if args.check:
+        rows = [row for row in payload["results"] if row["scope"] != "zip"]
+        if not rows:
+            raise XianError("所选平台没有可检查的技能目录。ZIP 导入后须在客户端手动验证。")
+        differences = [
+            {"scope": row["scope"], "path": row["path"], "platform": row["platform"],
+             "state": "missing" if row["status"] == "would-install" else "different"}
+            for row in rows if row["status"] != "unchanged"
+        ]
+        result = {"checked": len(rows), "differences": differences, "ok": not differences,
+                  "manual_platforms": sorted({row["platform"] for row in payload["zips"]})}
+        lines = [f"已检查 {len(rows)} 个目录目标，{len(differences)} 个缺失或与源码不同。"]
+        for row in differences:
+            label = "缺失" if row["state"] == "missing" else "内容不同"
+            lines.append(f"  [{row['platform']}/{row['scope']}] {label}：{row['path']}")
+        if differences:
+            lines.append("核对本地修改后，去掉 --check 进行安装；已修改的副本需加 --force 备份再更新。")
+        if result["manual_platforms"]:
+            lines.append("ZIP 需手动验证：" + ", ".join(result["manual_platforms"]))
+        _print(result, args.json, "\n".join(lines))
+        return 3 if differences else 0
     if not dry_run:
         write_receipt(app_home / "install.json", payload)
 
@@ -1160,10 +1208,32 @@ def _add_common(parser):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="xian", description="一念逍遥本地研究工具")
+    from datetime import date
+
+    parser = argparse.ArgumentParser(prog="xian", description="一念逍遥本地客户端研究工具 · 用 status --no-device 检查已有数据")
     parser.add_argument("--version", action="version", version=__version__)
     _add_common(parser)
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    player = sub.add_parser("player", help="记录每日资源收支、设置目标、比较消费方案")
+    player.set_defaults(func=cmd_player)
+    actions = player.add_subparsers(dest="action", required=True)
+    actions.add_parser("demo", help="用内存中的示例数据试算，不读写个人账本")
+    record = actions.add_parser("record", help="记录当天收支合计，不是追加单笔流水")
+    goal = actions.add_parser("goal", help="设置或更新目标余额")
+    plan = actions.add_parser("plan", help="汇总近期收支并按最后记录日试算")
+    for action in (record, goal, plan):
+        action.add_argument("--profile", default="默认", help="本地角色代号，不填账号标识")
+        action.add_argument("--item", required=True, help="资源名称")
+    record.add_argument("--date", default=date.today().isoformat(), help="YYYY-MM-DD，默认今天")
+    record.add_argument("--opening", type=int, help="首日期初余额，仅第一次记录必填")
+    record.add_argument("--income", type=int, default=0, help="当天总收入，默认 0")
+    record.add_argument("--expense", type=int, default=0, help="当天总支出，默认 0")
+    record.add_argument("--replace", action="store_true", help="更正已有日期的整日合计")
+    goal.add_argument("--target", required=True, type=int, help="期望攒到的总量")
+    plan.add_argument("--days", type=int, default=7, help="统计最近几个自然日，默认 7")
+    plan.add_argument("--daily", type=int, help="用假设日净增替代历史日均净增")
+    plan.add_argument("--spend", type=int, default=[], action="append", help="一次性花费，可重复以比较多个方案")
 
     doctor = sub.add_parser("doctor", help="检查 Python、依赖、adb 和模拟器")
     doctor.add_argument("--no-device", action="store_true")
@@ -1378,6 +1448,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     research = sub.add_parser("research", help="机制研究")
     research_sub = research.add_subparsers(dest="research_cmd", required=True)
+    training = research_sub.add_parser("training", help="逐级核对神通研习的倍率增量、节点和材料消耗")
+    training.add_argument("--tables", required=True, help="同一版本的导表目录")
+    training.add_argument("--skill-id", required=True, type=int, help="skill 表中的技能 ID")
+    training.add_argument("--from-level", required=True, type=int, help="当前研习等级，未研习填 0")
+    training.add_argument("--to-level", required=True, type=int, help="目标研习等级")
+    training.set_defaults(func=cmd_research_training)
     mijing = research_sub.add_parser("mijing", help="从秘境 jsonl 统计怪物分组；会抗和物攻是实验反解，不是服务端面板")
     mijing.add_argument("--jsonl", required=True, help="单场 cap.jsonl 或含 rounds/*/cap.jsonl 的会话目录")
     mijing.add_argument("--me", default="", help="可选：显式指定玩家 RID（默认自动识别 combat_user 实体）")
@@ -1417,7 +1493,7 @@ def build_parser() -> argparse.ArgumentParser:
     pvp.add_argument("--op-final-reduce", dest="op_final_reduce", type=float, default=0.0, help="对手最终减伤百分比")
     pvp.add_argument("--tables", default="", help="可选：本地导表目录（配合 --skill-id 动态组装技能倍率与跨境界衰减）")
     pvp.add_argument("--skill-id", dest="skill_id", type=int, default=None, help="可选：指定技能 ID 动态计算倍率")
-    pvp.add_argument("--addition-rank", dest="addition_rank", type=int, default=0, help="可选：神通研习/修习阶数")
+    pvp.add_argument("--addition-rank", dest="addition_rank", type=int, default=0, help="仙界进阶阶数。神通研习请用 research training")
     pvp.add_argument("--coefs", default="")
     pvp.set_defaults(func=cmd_research_pvp)
     sim_farm = research_sub.add_parser("sim-farm", help="按传入参数做刷怪时间步草图，不读取游戏刷怪表，不是合格攻击线")
@@ -1522,7 +1598,9 @@ def build_parser() -> argparse.ArgumentParser:
     install.add_argument("--user", action="store_true", help="安装到当前用户的 AI 客户端技能目录")
     install.add_argument("--source", default="", help="指定权威 skills 源目录")
     install.add_argument("--force", action="store_true", help="目标已有不同内容时先备份再覆盖")
-    install.add_argument("--dry-run", dest="dry_run", action="store_true", help="预览安装计划、去重与冲突，不写入任何文件")
+    mode = install.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="预览安装计划、去重与冲突，不写入任何文件")
+    mode.add_argument("--check", action="store_true", help="只检查目录副本与源码是否一致，缺失或不同返回 3")
     install.set_defaults(func=cmd_install)
 
     platforms = sub.add_parser("platforms", help="查看支持的 AI Agent 平台规范、路径与检测状态")

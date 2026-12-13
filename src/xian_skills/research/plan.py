@@ -12,6 +12,22 @@ from xian_skills.version import __version__
 SECTIONS = ("已确认事实", "有证据支持的推断", "待验证假设", "当前无法判断")
 
 
+def consumer_terms(question: str) -> list[str]:
+    """Starting points to verify in the selected build, never proof of a rule."""
+    hints = (
+        (("研习",), ("get_trainable_skill_attack_scale", "calc_skill_attack", "skill_training")),
+        (("仙界进阶", "神通进阶"), ("skill_addition_config", "xian_addition_type")),
+        (("功法",), ("inner_skill_bonus", "inner_skill_levels")),
+        (("神霄龙界", "天罚"), ("thunder_skill", "thunder_mark_status", "skill_benyuan_dragon_thunder")),
+        (("灵画", "点睛"), ("dress_common_bodydraw_red", "common_bodydraw_new", "switch_bodydraw_common", "common_bodydraw_switch_item")),
+        (("心魔",), ("in_demon_punish", "in_demon", "pvp_demon_limit")),
+        (("引魔香",), ("kill_yinmo_monster", "kill_yinmo_probablity")),
+        (("刷怪", "刷新间隔"), ("temple_refresh_new", "refresh_interval")),
+        (("仙藏",), ("xian_zang", "guarantee_slot")),
+    )
+    return list(dict.fromkeys(term for words, terms in hints if any(w in question for w in words) for term in terms))
+
+
 def plan(
     question: str,
     *,
@@ -23,6 +39,7 @@ def plan(
     text = question or ""
     lowered = text.lower()
     literals, topic_tokens = _terms(text)
+    readers = consumer_terms(text)
 
     steps = [
         {"command": "xian status --no-device", "why": "先确认本地仓库快照、反编译器与索引状态，不假设前置产物已就绪。"},
@@ -33,11 +50,22 @@ def plan(
         tags.append("mijing")
         if any(word in text for word in ("引魔香", "上限", "刷怪", "效率", "模型")):
             steps.append({"command": f"xian query --catalog {catalog_path} --q \"{text}\"", "why": "在目录索引中定位秘境/引魔香/刷怪相关配置表（如 temple、calc、item、helper_tip）。"})
-            steps.append({"command": f"xian search --root {lua_dir} --q 引魔", "why": "在反编译业务代码与规则说明中核对引魔香生效机制与频次限制。"})
+            if "引魔香" in text:
+                steps.append({"command": f'xian search --root "{lua_dir}" --q kill_yinmo_monster', "why": "分别核对额外刷新机会、触发概率与频次限制。"})
         if any(word in text for word in ("会抗", "怪物气血", "反推", "暴击")):
             steps.append({"command": f"xian research mijing --jsonl <你的秘境cap.jsonl> --tables {tables_dir}", "why": "结合导出的 skill 表仅过滤神通命中，按怪物档位科学反推气血、会抗及安全上界。"})
 
-    if any(word in text for word in ("命中", "会心", "破防", "格挡", "PVP", "pvp", "切磋", "神通", "伤害", "倍率")):
+    if "研习" in text:
+        tags.append("training")
+        steps.extend([
+            {"command": f'xian query --catalog "{catalog_path}" --q "<神通名>"', "why": "先核对技能 ID、职业与攻法类型。"},
+            {"command": f'xian query --index "{index_dir}" --kind func --q get_trainable_skill_attack_scale',
+             "why": "核对当前版本研习读哪一列、普通级与节点如何取值；另查 calc_skill_attack 的调用位置。"},
+            {"command": f'xian research training --tables "{tables_dir}" --skill-id <ID> --from-level <当前研习级> --to-level <目标研习级>',
+             "why": "比较节点前后每一级的消耗和倍率变化，另看附加状态、神通等级要求与仙界进阶。"},
+        ])
+    scope_question = any(word in text for word in ("词条", "本命", "铸宝", "法宝", "生不生效", "生效", "小世界", "投影", "仙术", "灵域", "领域", "天罚", "神霄龙界", "增伤", "减伤"))
+    if any(word in lowered for word in ("命中率", "会心", "破防", "格挡", "pvp", "切磋")):
         tags.append("pvp")
         steps.append({"command": f"xian query --index {index_dir} --kind table --q calc", "why": "在已导出的配置索引里核对全局战斗系数表 calc.lua.json。"})
         steps.append({"command": f"xian query --index {index_dir} --kind table --q skill", "why": "核对神通表 skill.lua.json、加成表 skill_addition_config 与状态表 status。"})
@@ -45,11 +73,16 @@ def plan(
         probe_word = literals[0] if literals else (topic_tokens[0] if topic_tokens else "desc_mgr")
         steps.append({"command": f"xian search --root {lua_dir} --q \"{probe_word}\"", "why": "定位客户端 UI 面板换算或技能描述生成代码（如 combat_capacity_new / desc_mgr）。"})
 
-    if any(word in text for word in ("词条", "本命", "铸宝", "法宝", "生不生效", "生效", "小世界", "投影", "仙术", "灵域", "领域")):
+    elif "研习" not in text and not scope_question and any(word in text for word in ("神通", "仙界进阶", "倍率", "伤害")):
+        tags.append("skill")
+        steps.append({"command": f'xian query --catalog "{catalog_path}" --q "<技能名>"', "why": "先查技能 ID、子技能、状态与倍率曲线；区分等级成长、仙界进阶和研习。"})
+
+    if scope_question:
         tags.append("affix_scope")
         steps.append({"command": f"xian query --catalog {catalog_path} --q \"{text}\"", "why": "定位词条表 affix、属性表 attrib、说明表 helper_tip 与对应系统配置表。"})
         steps.append({"command": f"xian query --tables-dir {tables_dir} --link <词条或属性ID> --link-mode semantic", "why": "沿词条 ID -> 属性键 -> 生效系统与 helper_tip 说明做跨表四步证据链追踪。"})
-        steps.append({"command": f"xian search --root {lua_dir} --q \"helper_tip\"", "why": "核对客户端问号说明与属性汇总管理器对该属性生效范围的明文约定。"})
+        if "天罚" in text or "神霄龙界" in text:
+            steps.append({"command": f'xian query --catalog "{catalog_path}" --q 神霄龙界', "why": "从 style_args.thunder_skill 追到追击技能，分别查触发者、伤害归属与专属说明。只有文案时不要推定乘区顺序。"})
 
     if any(word in text for word in ("古宝", "升星", "注灵", "仙友", "好感", "功法", "心法", "道宝", "灵兽", "丹药", "性价比")):
         tags.append("progression")
@@ -57,13 +90,16 @@ def plan(
         for tok in topic_tokens[:2]:
             steps.append({"command": f"xian query --index {index_dir} --kind table --q {tok}", "why": f"列出 `{tok}` 系列全部主表与分片表结构，核对逐级消耗与属性增量字段。"})
 
-    if any(word in text for word in ("活动", "奖励", "兑换", "月活动", "消耗", "礼包", "转盘", "抽奖", "保底", "仙藏")):
+    if any(word in text for word in ("活动", "奖励", "兑换", "礼包", "转盘", "抽奖", "保底", "仙藏")):
         tags.append("events")
         steps.append({"command": f"xian events analyze --tables {tables_dir}", "why": "联动 reward_part* 与 item 表展开外键奖励组，区分必得/概率期望/自选互斥与触发门槛。"})
 
     if any(word in text for word in ("更新", "版本", "差异", "证道", "热更")):
         tags.append("updates")
-        steps.append({"command": "xian updates report --left <旧版工作区或导表> --right <新版工作区或导表> --output <更新报告.md>", "why": "执行后缀漂移配对、分片合表对比与非配置 Lua 逻辑代码 diff。"})
+        steps.append({"command": "xian updates records --left <旧导表> --right <新导表> --relation <比较关系>",
+                      "why": "核对两份快照的时间跨度与渠道，按主键合并分片后区分搬表和数值变化。"})
+        steps.append({"command": "xian updates logic-diff --left <旧源码> --right <新源码>",
+                      "why": "即使阈值没改，也要看读取函数的调用条件。只有配置时不能排除逻辑变化。"})
 
     if any(word in lowered for word in ("抓包", "协议", "上行", "pcap", "jsonl")):
         tags.append("capture")
@@ -71,21 +107,19 @@ def plan(
 
     if not tags:
         tags.append("explore")
-        kw = literals[0] if literals else (topic_tokens[0] if topic_tokens else "item")
-        steps.append({"command": f"xian query --index {index_dir} --kind table --q {kw}", "why": "先在配置索引里定位候选表与字段，再决定后续深挖路径。"})
-        steps.append({"command": f"xian search --root {lua_dir} --q \"{kw}\"", "why": "在反编译 Lua 代码与文案中检索对应术语。"})
+        steps.append({"command": f'xian query --catalog "{catalog_path}" --q "{text}"', "why": "按玩家用词查名称与候选配置，核对同名记录和分片。"})
+        if not readers and literals:
+            steps.append({"command": f'xian search --root "{lua_dir}" --q "{literals[0]}"', "why": "查显示文案，再用对应的内部键找引用。"})
 
-    steps.append(
-        {
-            "command": "xian research init-script --name <专题名>",
-            "why": "需要针对当前问题做批量统计或边际模型计算时，在独立研究目录编写可复现脚本，绝不修改原始快照。",
-        }
-    )
+    if readers and "training" not in tags:
+        steps.append({"command": f'xian search --root "{lua_dir}" --regex --q "{"|".join(readers)}"',
+                      "why": "核对业务函数与调用条件，分开看展示、按钮、属性计算和实际结果。未命中时检查改名或未导出的逻辑。"})
 
     return {
         "question": text,
         "tags": tags,
         "topic_tokens": topic_tokens,
+        "consumer_terms": readers,
         "literals": literals,
         "steps": steps,
         "must_separate": list(SECTIONS),
@@ -99,26 +133,26 @@ def init_script(root: Path, name: str) -> dict:
     safe = re.sub(r"[^0-9A-Za-z_\-\u4e00-\u9fff]", "_", name).strip("_") or "study"
     dest = Path(root) / safe
     dest.mkdir(parents=True, exist_ok=True)
-    (dest / "inputs.json").write_text(
-        json.dumps({"tool_version": __version__, "inputs": [], "note": "只记录路径和版本，不复制账号数据。"}, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    (dest / "study.py").write_text(
-        "# 临时研究脚本。只读输入，结果写到本目录的 outputs/。\n"
-        "import json\nfrom pathlib import Path\n\n"
-        "ROOT = Path(__file__).resolve().parent\n"
-        "inputs = json.loads((ROOT / 'inputs.json').read_text(encoding='utf-8'))\n"
-        "(ROOT / 'outputs').mkdir(exist_ok=True)\n",
-        encoding="utf-8",
-    )
-    (dest / "RESULT.md").write_text(
-        f"# {safe}\n\n"
-        "## 已确认事实\n\n-\n\n"
-        "## 有证据支持的推断\n\n-\n\n"
-        "## 待验证假设\n\n-\n\n"
-        "## 当前无法判断\n\n-\n\n"
-        "## 复现\n\n- 输入版本：\n- 命令：\n",
-        encoding="utf-8",
-    )
+    templates = {
+        "inputs.json": json.dumps(
+            {"tool_version": __version__, "inputs": [], "note": "只记录路径和版本，不复制账号数据。"},
+            ensure_ascii=False, indent=2,
+        ) + "\n",
+        "study.py": (
+            "# 只读输入，结果写到本目录的 outputs/。\n"
+            "import json\nfrom pathlib import Path\n\n"
+            "ROOT = Path(__file__).resolve().parent\n"
+            "inputs = json.loads((ROOT / 'inputs.json').read_text(encoding='utf-8'))\n"
+            "(ROOT / 'outputs').mkdir(exist_ok=True)\n"
+        ),
+        "RESULT.md": f"# {safe}\n\n结论与依据：\n\n复算所需的版本、输入和命令：\n",
+    }
+    kept = []
+    for filename, text in templates.items():
+        try:
+            with (dest / filename).open("x", encoding="utf-8") as handle:
+                handle.write(text)
+        except FileExistsError:
+            kept.append(filename)
     (dest / "outputs").mkdir(exist_ok=True)
-    return {"dir": str(dest)}
+    return {"dir": str(dest), "preserved": kept}

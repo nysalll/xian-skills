@@ -124,6 +124,7 @@ def search_text(
     context: int = 0,
     split_escaped_newlines: bool = True,
     max_size_bytes: int = 32_000_000,
+    logic_only: bool = False,
 ) -> dict:
     """Search `.lua`/`.json`/`.txt`/`.md` with exact line numbers, context lines, and `\\n`-split help snippets."""
     root = normalize_path(root) or Path(root)
@@ -137,6 +138,9 @@ def search_text(
 
     candidates = [root] if root.is_file() else sorted(root.rglob("*"))
     for path in candidates:
+        if logic_only and (path.suffix.lower() != ".lua" or
+                          {"config_lua", "config_fix", "_decompile_tmp"}.intersection(path.parts)):
+            continue
         if not path.is_file() or path.name.startswith("."):
             continue
         if path.suffix.lower() not in {".lua", ".json", ".txt", ".md"}:

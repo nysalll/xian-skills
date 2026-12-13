@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "xian-skills"
-version = "0.2.0a1"
-description = "Local research tools and agent skills for 一念逍遥"
+dynamic = ["version"]
+description = "Local client research and progression analysis for 一念逍遥 players"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -22,6 +22,13 @@ all = ["msgpack>=1.0", "pycryptodome>=3.20", "UnityPy>=1.10"]
 
 [project.scripts]
 xian = "xian_skills.cli.main:main"
+
+[project.urls]
+Repository = "https://github.com/nysalll/xian-skills"
+Issues = "https://github.com/nysalll/xian-skills/issues"
+
+[tool.setuptools.dynamic]
+version = {attr = "xian_skills.version.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]

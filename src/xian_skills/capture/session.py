@@ -8,6 +8,7 @@ import time
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from xian_skills.capture.disk import wait_disk
 from xian_skills.capture.remote import (
@@ -21,6 +22,9 @@ from xian_skills.capture.remote import (
 from xian_skills.device.adb import Adb
 from xian_skills.errors import NeedConfirm, XianError
 from xian_skills.protocol.redact import redact
+
+if TYPE_CHECKING:
+    from xian_skills.protocol.zm import JsonlWriter
 
 NOTICE = """此目录是本机私有抓包。
 不要上传、不要提交到 Git，不要发给其他人。

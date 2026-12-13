@@ -45,6 +45,7 @@ build/
 /.gemini/skills/xian-*/
 
 # User data and anything that can contain a personal session.
+ledger.sqlite3*
 data/
 captures/
 *.pcap

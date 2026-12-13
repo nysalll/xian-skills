@@ -118,14 +118,18 @@ def _find_table_file(tables_dir: Path, prefix: str, exclude_substrings: tuple[st
     tab = Path(tables_dir)
     if (tab / "tables").is_dir():
         tab = tab / "tables"
+    candidates = []
     for root in (tab, tab / "Lua64"):
         if not root.is_dir():
             continue
-        for pat in (f"{prefix}.lua.json", f"{prefix}.lua*.json"):
+        for pat in (f"{prefix}.lua*.json", f"{prefix}.json"):
             for cand in sorted(root.glob(pat)):
                 if cand.is_file() and not any(ex in cand.name for ex in exclude_substrings):
-                    return cand
-    return None
+                    candidates.append(cand)
+    if len(candidates) > 1:
+        names = "、".join(str(path.relative_to(tab)) for path in candidates[:5])
+        raise XianError(f"{prefix} 有多份候选表：{names}。请先核对版本和实际加载的表，指定单份导表目录。")
+    return candidates[0] if candidates else None
 
 
 def assemble_skill_multiplier(
@@ -161,10 +165,27 @@ def assemble_skill_multiplier(
     if not isinstance(row, dict):
         raise XianError(f"在 {skill_file.name} 中未找到技能 ID={skill_id}")
 
-    atk_scale = row.get("attack_scale") or [0.0, 0.0]
-    as_base = float(atk_scale[0]) if isinstance(atk_scale, list) and len(atk_scale) >= 1 else 0.0
-    as_grow = float(atk_scale[1]) if isinstance(atk_scale, list) and len(atk_scale) >= 2 else 0.0
     lv = max(1, int(skill_level))
+    atk_scale = row.get("attack_scale")
+    curve_file = None
+    if isinstance(atk_scale, str):
+        from xian_skills.query.engine import _table_payload
+
+        curve_file = _find_table_file(tables_dir, "curve")
+        curves = _table_payload(curve_file) if curve_file else None
+        curve_row = curves[lv - 1] if isinstance(curves, list) and lv <= len(curves) else None
+        if isinstance(curves, dict):
+            curve_row = curves.get(str(lv))
+        if not isinstance(curve_row, dict) or type(curve_row.get(atk_scale)) not in (int, float):
+            raise XianError(f"无法读取 curve 表第 {lv} 级的 {atk_scale}，不能估算技能倍率。")
+        as_base, as_grow = curve_row[atk_scale], 0.0
+    elif isinstance(atk_scale, list) and 1 <= len(atk_scale) <= 2 and all(type(v) in (int, float) for v in atk_scale):
+        as_base = atk_scale[0]
+        as_grow = atk_scale[1] if len(atk_scale) > 1 else 0.0
+    elif type(atk_scale) in (int, float):
+        as_base, as_grow = atk_scale, 0.0
+    else:
+        raise XianError(f"技能 {skill_id} 没有可识别的 attack_scale，不能估算倍率。")
     linear_scale = as_base + (lv - 1) * as_grow
 
     milestone_bonus = 0.0
@@ -178,22 +199,26 @@ def assemble_skill_multiplier(
                 milestones_hit.append({"level": req_lv, "val": val})
 
     addition_bonus = 0.0
-    add_file = _find_table_file(tables_dir, "skill_addition_config")
-    if add_file is not None and addition_rank > 0 and sid_int is not None:
+    add_file = _find_table_file(tables_dir, "skill_addition_config") if addition_rank > 0 else None
+    if addition_rank < 0:
+        raise XianError("仙界进阶不能为负数。")
+    if addition_rank > 0:
+        if add_file is None or sid_int is None:
+            raise XianError("仙界进阶需要 skill_addition_config 和数值技能 ID。")
         add_payload = json.loads(add_file.read_text(encoding="utf-8"))
         add_data = add_payload.get("data") if isinstance(add_payload, dict) and "data" in add_payload else add_payload
         add_rows = add_data.values() if isinstance(add_data, dict) else (add_data if isinstance(add_data, list) else [])
-        best_rank = -1
-        for arow in add_rows:
-            if not isinstance(arow, dict) or arow.get("id") != sid_int:
-                continue
-            r_val = int(arow.get("rank") or 0)
-            if r_val <= int(addition_rank) and r_val > best_rank:
-                best_rank = r_val
-                addition_bonus = float(arow.get("mp_attack_scale") or 0.0) + float(arow.get("hp_attack_scale") or 0.0)
+        matched = [r for r in add_rows if isinstance(r, dict) and str(r.get("id")) == sid_str
+                   and str(r.get("rank")) == str(addition_rank)]
+        if len(matched) != 1 or row.get("type") not in ("hp", "mp"):
+            raise XianError(f"无法唯一确定技能 {skill_id} 仙界进阶 {addition_rank} 阶的倍率。研习请用 research training。")
+        field = f"{row['type']}_attack_scale"
+        if type(matched[0].get(field)) not in (float, int):
+            raise XianError(f"仙界进阶记录缺少有效的 {field}。")
+        addition_bonus = matched[0][field]
 
     atten_map: dict[int, float] = {}
-    atten_file = _find_table_file(tables_dir, "skill_attenuation")
+    atten_file = _find_table_file(tables_dir, "skill_attenuation") if user_rank is not None else None
     if atten_file is not None:
         att_payload = json.loads(atten_file.read_text(encoding="utf-8"))
         att_data = att_payload.get("data") if isinstance(att_payload, dict) and "data" in att_payload else att_payload
@@ -214,6 +239,8 @@ def assemble_skill_multiplier(
     pre_atten_scale = linear_scale + milestone_bonus + addition_bonus
     final_scale = pre_atten_scale * atten_coef
     sources = [{"kind": "table", "file": skill_file.name, "key": sid_str}]
+    if curve_file:
+        sources.append({"kind": "table", "file": curve_file.name, "level": lv, "column": atk_scale})
     if add_file is not None and addition_rank > 0:
         sources.append({"kind": "table", "file": add_file.name, "id": sid_int, "addition_rank": addition_rank})
     if atten_file is not None and user_rank is not None:
@@ -234,6 +261,7 @@ def assemble_skill_multiplier(
         "milestone_bonus": round(milestone_bonus, 6),
         "milestones_hit": milestones_hit,
         "addition_bonus": round(addition_bonus, 6),
+        "scope": "不含研习。level_attack_scale 按已达等级累加属于模型假设，须核对当前版本实际调用路径。",
         "pre_attenuation_scale": round(pre_atten_scale, 6),
         "attenuation_exempt": no_atten,
         "attenuation_coef": round(atten_coef, 6),

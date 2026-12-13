@@ -14,6 +14,7 @@ FEATURES = [
     {"id": "lua_decompile", "title": "Lua 反编译", "needs": ["decompiler"]},
     {"id": "lua_tables", "title": "游戏配置导表", "needs": []},
     {"id": "query", "title": "自然语言问题背后的数据查询", "needs": []},
+    {"id": "training", "title": "神通研习节点与消耗复算", "needs": []},
     {"id": "channel_diff", "title": "正式服与证道服配置差异", "needs": []},
     {"id": "capture", "title": "网络流量录制", "needs": ["adb"]},
     {"id": "protocol", "title": "网络协议与消息解析", "needs": ["msgpack"]},
@@ -26,6 +27,7 @@ FEATURES = [
     {"id": "runtime", "title": "运行时动态探测", "needs": ["adb"]},
     {"id": "update_report", "title": "客户端版本更新报告", "needs": []},
     {"id": "events", "title": "活动配置、奖励和资源消耗分析", "needs": []},
+    {"id": "player", "title": "本地资源账本与目标试算", "needs": []},
 ]
 
 
@@ -90,17 +92,19 @@ def gate_states(rows: list[dict], decompiler_ok: bool, has_snapshot: bool) -> li
 def examples_for(states: dict, clients: list[dict] | None = None) -> list[str]:
     clients = clients or []
     installed = [row for row in clients if row.get("installed")]
-    prompts = ["帮我检查这台电脑和当前安卓模拟器（如 MuMu、雷电、夜神、蓝叠等），告诉我 xian-skills 现在哪些功能验证过、哪些还不能用。"]
+    prompts = [
+        "核对已有快照和索引，哪些来自同一个版本？",
+    ]
     if any(row.get("version") for row in installed):
         prompts.append("读取当前已安装的一念逍遥客户端版本，区分正式服和证道服。")
     else:
         prompts.append("如果模拟器里已经装了游戏，帮我识别正式服或证道服；没装的渠道不要当成失败。")
     prompts.extend(
         [
-            "从我导出的配置里查一张表，并说明这是客户端配置，不是服务器结算。",
-            "对比两个版本的配置，生成更新报告，列出新增、删除和变化。",
-            "分析活动配置里的奖励和兑换消耗，标出哪些数量是配置直接给出的，哪些还要服务器数据。",
-            "用客户端系数估算一组命中、会心、破防，并写明哪些结论还没有战斗样本。",
+            "大日沉渊研习 9 升 10 和 10 升 11，心得消耗和倍率提升差多少？",
+            "功法末层的功法属性加成，能不能放大突破给的神通增伤？",
+            "这次更新哪些表值没变，但实际读取条件变了？",
+            "昆仑仙藏首次保底之后还会重置吗？哪些条件需要另外验证？",
         ]
     )
     if states.get("capture") == "verified":

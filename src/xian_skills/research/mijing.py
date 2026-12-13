@@ -491,7 +491,6 @@ def summarize_jsonl(
 
     total_monsters = sum(len(pr["monsters"]) for pr in parsed_rounds)
     total_users = len({u for pr in parsed_rounds for u in pr["users"]})
-    total_raw_hits = sum(len(pr["raw_hits"]) for pr in parsed_rounds)
     total_pvp_markers = sum(pr.get("pvp_markers", 0) for pr in parsed_rounds)
     pvp_hits = sum(
         1

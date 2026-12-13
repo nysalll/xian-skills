@@ -11,11 +11,10 @@ import zipfile
 from pathlib import Path
 
 from xian_skills.device.adb import Adb
-from xian_skills.errors import EnvError, NeedConfirm, XianError
+from xian_skills.errors import NeedConfirm, XianError
 from xian_skills.storage.warehouse import (
     Warehouse,
     diff_manifests,
-    import_tree,
     latest_complete,
     md5_file,
     utc_stamp,
@@ -957,7 +956,7 @@ def _sync_full(
     source_summary = {
         "mode": "dual_source_adb",
         "has_apk_base": bool(apk_res["ok"] and (apk_res["merged_files"] or apk_res["overridden_by_hotfix"] > 0)),
-        "has_hotfix": bool(root and not ("hotfix_external_files" in missing_sources)),
+        "has_hotfix": bool(root and "hotfix_external_files" not in missing_sources),
         "apk_count": len(apk_paths),
         "apk_paths": apk_paths,
         "apk_only_files": len(apk_res["merged_files"]),

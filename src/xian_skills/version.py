@@ -1,4 +1,4 @@
-"""Package version. Keep in sync with pyproject.toml."""
+"""Single source for CLI and distribution versions."""
 
-__version__ = "0.2.0a1"
+__version__ = "0.3.0.dev0"
 SCHEMA_VERSION = 1

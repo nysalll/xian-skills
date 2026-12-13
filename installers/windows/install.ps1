@@ -2,6 +2,7 @@
     [switch]$User,
     [switch]$Force,
     [string]$Platform = "",
+    [switch]$Lite,
     [switch]$DryRun,
     [switch]$AddToPath
 )
@@ -19,6 +20,15 @@ if (-not $python) {
 
 $venvPython = Join-Path $Root ".venv\Scripts\python.exe"
 $venvXian = Join-Path $Root ".venv\Scripts\xian.exe"
+$bootstrapPython = $python.Source
+if ([System.IO.File]::Exists($venvPython)) {
+    $bootstrapPython = $venvPython
+}
+& $bootstrapPython -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 2)"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "需要可用的 Python 3.10 或更高版本，请同时检查仓库中的 .venv。"
+    exit 2
+}
 
 $installArgs = @("install", "--project", $Root)
 if ($User) {
@@ -54,11 +64,14 @@ if ($DryRun) {
 
 if (-not [System.IO.File]::Exists($venvPython)) {
     & $python.Source -m venv (Join-Path $Root ".venv")
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-& $venvPython -m pip install --upgrade pip
-& $venvPython -m pip install -e ".[decode,lua]"
+$package = if ($Lite) { "." } else { ".[decode,lua]" }
+& $venvPython -m pip install -e $package
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & $venvXian init
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $launcherHome = if ($env:XIAN_HOME -and $env:XIAN_HOME.Trim()) {
     $env:XIAN_HOME.Trim()
@@ -104,16 +117,9 @@ if ($AddToPath) {
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
-& $venvXian doctor --no-device
-
-Write-Host ""
-Write-Host "虚拟环境与启动器已就绪（启动器目录：$binDir）。下一步："
-Write-Host "  .\.venv\Scripts\xian.exe doctor"
-Write-Host "  .\.venv\Scripts\xian.exe status"
-Write-Host "  .\.venv\Scripts\xian.exe platforms --detect"
-Write-Host "指定平台安装（示例）："
-Write-Host '  powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Platform "qoder,lingma,qwen-code"'
-Write-Host "安装到本机已检测客户端的用户目录："
-Write-Host "  powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -User"
-Write-Host "全量安装全部平台到用户目录："
-Write-Host "  powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Platform all -User"
+& $venvXian --version
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Write-Host "请检查技能安装结果，在项目目录新开 AI 对话，先核对本地客户端版本、导表和索引。"
+if ($Lite) {
+    Write-Host "本次跳过游戏解析依赖。需要时可去掉 -Lite 重新运行。"
+}

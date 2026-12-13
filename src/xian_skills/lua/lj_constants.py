@@ -148,10 +148,10 @@ def parse_proto(data: bytes, flags: int, version: int):
                 out["meta"]["numline"] = numline
 
         # bytecode instructions
-        bc = r.raw(sizebc * 4)
+        r.raw(sizebc * 4)
 
         # upvalues
-        uv = r.raw(sizeuv * 2)
+        r.raw(sizeuv * 2)
 
         # kgc constants (complex / GC objects) — reverse order in dump
         kgcs = []

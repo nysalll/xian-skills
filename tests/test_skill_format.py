@@ -3,12 +3,7 @@
 from __future__ import annotations
 
 import re
-import sys
 import unittest
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
 
 from xian_skills.install.apply import skills_source
 from xian_skills.install.registry import KNOWN_SKILL_NAMES

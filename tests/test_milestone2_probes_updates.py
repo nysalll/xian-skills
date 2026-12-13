@@ -9,7 +9,6 @@ from pathlib import Path
 
 from xian_skills.assets.export import _alloc_collision_free_path, detect_audio_extension
 from xian_skills.assets.manifest import locate_assets
-from xian_skills.cli.main import build_parser
 from xian_skills.lua.probes import bytecode_grep, extract_functions
 from xian_skills.query.ask import ask, build_catalog
 from xian_skills.query.engine import search_text
@@ -197,7 +196,6 @@ class RoutingAndAssetTests(unittest.TestCase):
                 "古宝升星和注灵性价比哪个高？",
                 "秘境刷怪引魔香1小时上限是多少？",
             ]
-            parser = build_parser()
             for q in questions:
                 ans = ask(cat, q)
                 self.assertGreater(len(ans["table_hits"]), 0, f"Zero table hits for: {q}")

@@ -12,6 +12,13 @@ from xian_skills.errors import XianError
 NAME_FIELDS = {"name", "title", "skill_name", "show_name"}
 TOPICS = (
     # Longest specific compound terms first so substring replacement stays clean
+    ("研习", ("skill_training", "skill", "skill_tree")),
+    ("仙界进阶", ("skill_addition_config", "skill_addition_material", "skill")),
+    ("功法属性", ("inner_skill_bonus", "inner_skill_levels", "inner_skill_new", "affix", "attrib")),
+    ("灵画", ("dress_new", "common_bodydraw", "calc", "item")),
+    ("点睛", ("common_bodydraw_switch_item", "dress_new", "calc")),
+    ("心魔", ("pvp_demon_limit", "demon", "calc")),
+    ("保底", ("guarantee_slot", "lottery", "reward")),
     ("限时礼包", ("time_gift_pack", "dynamic_gift_pack", "gift_pack")),
     ("本命铸宝", ("talisman_mold", "talisman", "affix", "helper_tip")),
     ("本命法宝", ("talisman", "talisman_mold", "affix")),
@@ -23,7 +30,7 @@ TOPICS = (
     ("性价比", ("attrib", "calc")),
     ("生不生效", ("attrib", "affix", "helper_tip")),
     ("生效范围", ("attrib", "affix", "helper_tip")),
-    ("神通", ("shentong", "skill", "skill_addition", "skill_attenuation")),
+    ("神通", ("shentong", "skill", "skill_training", "skill_addition", "skill_attenuation")),
     ("功法", ("inner_skill", "gongfa", "xinfa")),
     ("心法", ("inner_skill", "xinfa")),
     ("铸宝", ("talisman_mold", "talisman", "affix")),
@@ -39,15 +46,16 @@ TOPICS = (
     ("灵兽", ("pet",)),
     ("血脉", ("pet", "blood")),
     ("投影", ("project", "world", "benyuan", "helper_tip")),
-    ("天罚", ("project", "benyuan", "calc")),
+    ("神霄龙界", ("benyuan_style_config", "benyuan_style_rank", "skill", "status")),
+    ("天罚", ("benyuan_style_config", "skill", "status", "helper_tip", "affix")),
     ("本源", ("benyuan", "world")),
     ("仙术", ("immortal", "xian_shu", "skill", "attrib", "helper_tip")),
     ("仙魔", ("xianmo", "attrib", "calc")),
     ("灵域", ("lingyu", "field_stone")),
     ("领域", ("lingyu", "field_stone")),
     ("玄晶", ("field_stone", "lingyu")),
-    ("秘境", ("temple", "monster", "calc")),
-    ("刷怪", ("temple", "monster", "calc")),
+    ("秘境", ("temple_refresh_new", "temple", "monster", "calc")),
+    ("刷怪", ("temple_refresh_new", "temple", "monster", "calc")),
     ("洞府", ("ashram", "plant", "calc")),
     ("吐纳", ("ashram", "calc", "attrib")),
     ("丹药", ("elixir", "item")),
@@ -412,6 +420,9 @@ def _terms(question: str) -> tuple[list[str], list[str]]:
     seen_toks: set[str] = set()
     for word, words in TOPICS:
         if word in text:
+            if word == "神通" and ("研习" in question or "仙界进阶" in question):
+                text = text.replace(word, " ")
+                continue
             for w in words:
                 if w not in seen_toks:
                     seen_toks.add(w)
@@ -449,6 +460,7 @@ def ask(catalog: dict, question: str, limit: int = 20) -> dict:
             scored_names.append((exact_in_q + len_bonus, -idx, {**provenance, **row}))
     scored_names.sort(key=lambda item: (-item[0], -item[1]))
     name_hits = [item[2] for item in scored_names[:limit]]
+    name_tables = {hit["table"] for hit in name_hits if hit["value"] in q_text}
 
     scored_tables: list[tuple[int, str, dict]] = []
     needles = [token.lower() for token in tokens + literals if token]
@@ -457,11 +469,10 @@ def ask(catalog: dict, question: str, limit: int = 20) -> dict:
         rel = row["rel"]
         rel_lower = rel.lower()
         leaf_stem = rel_lower.rsplit("/", 1)[-1]
-        dot_pos = leaf_stem.find(".lua")
-        stem_base = leaf_stem[:dot_pos] if dot_pos >= 0 else leaf_stem
+        stem_base = leaf_stem.split(".lua", 1)[0].removesuffix(".json")
         fields = [field.lower() for field in row.get("fields") or []]
 
-        score = 0
+        score = 100 if rel in name_tables else 0
         for needle in needles:
             is_generic = needle in _GENERIC_NEEDLES
             in_topic = needle in topic_set

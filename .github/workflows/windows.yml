@@ -1,0 +1,45 @@
+name: Windows checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    env:
+      PYTHONUTF8: "1"
+      XIAN_HOME: ${{ github.workspace }}\.tmp-evidence\home
+      XIAN_DATA: ${{ github.workspace }}\.tmp-evidence\data
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the lightweight edition
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Lite -Platform cursor
+      - name: Check installed skills and version
+        run: |
+          .\.venv\Scripts\xian.exe install --project . --platform cursor --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -c "from importlib.metadata import version; from xian_skills import __version__; assert version('xian-skills') == __version__"
+      - name: Install analysis dependencies
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Platform cursor
+      - name: Test
+        run: .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+      - name: Lint
+        run: |
+          python -m pip install ruff
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m ruff check src tests

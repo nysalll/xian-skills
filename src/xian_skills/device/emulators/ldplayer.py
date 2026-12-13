@@ -16,7 +16,6 @@ from xian_skills.device.emulators.models import (
 from xian_skills.device.emulators.parsers import parse_ldplayer_config, parse_vbox_adb_ports
 from xian_skills.device.emulators.winreg_probe import (
     ProbeContext,
-    dedupe_paths,
     parse_executable_from_command,
     query_uninstall_entries,
 )

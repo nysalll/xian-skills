@@ -6,6 +6,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from xian_skills.capture.battles import extract_combat_battles
 from xian_skills.cli.main import main as cli_main
@@ -171,7 +172,9 @@ class SimFarmAndCaptureBattlesTests(unittest.TestCase):
             self.assertNotIn("999001", serialized)
 
     def test_cli_init_persists_external_tool_paths(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+            "os.environ", XIAN_HOME=tmp, XIAN_DATA=str(Path(tmp) / "data")
+        ):
             cfg_file = Path(tmp) / "config.json"
             code = cli_main(
                 [

@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-labelledby="title desc">
+  <title id="title">xian-skills — Agent Skills + Python CLI</title>
+  <desc id="desc">A golden constellation crosses jade mountain peaks toward a pavilion silhouetted against the moon.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2=".3">
+      <stop stop-color="#081b29"/>
+      <stop offset=".45" stop-color="#0b2b38"/>
+      <stop offset="1" stop-color="#105259"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#f9e6a6" stop-opacity=".8"/>
+      <stop offset=".37" stop-color="#91e3c5" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#5adfc4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="moon" x2="0" y2="1">
+      <stop stop-color="#fff8d4"/>
+      <stop offset="1" stop-color="#e9c986"/>
+    </linearGradient>
+    <linearGradient id="mist" x2="0" y2="1">
+      <stop stop-color="#258083"/>
+      <stop offset="1" stop-color="#6bbbaa"/>
+    </linearGradient>
+    <linearGradient id="near" x2=".18" y2="1">
+      <stop stop-color="#144851"/>
+      <stop offset="1" stop-color="#092431"/>
+    </linearGradient>
+    <linearGradient id="fade">
+      <stop stop-color="#081c2a"/>
+      <stop offset=".59" stop-color="#092432" stop-opacity=".97"/>
+      <stop offset=".81" stop-color="#0a303a" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <path fill="url(#sky)" d="M0 0h1200v320H0z"/>
+  <circle cx="937" cy="148" r="342" fill="url(#glow)"/>
+  <g fill="none" stroke="#b5efda" stroke-opacity=".2">
+    <circle cx="937" cy="148" r="187"/>
+    <circle cx="937" cy="148" r="179" stroke-dasharray="1 8"/>
+    <path d="M554 302Q763 6 1200 35M684 0Q966 63 1200 292"/>
+  </g>
+  <g fill="#ace9d9">
+    <circle cx="101" cy="56" r="1"/><circle cx="429" cy="47" r="1.3"/>
+    <circle cx="571" cy="68" r="1.7"/><circle cx="684" cy="46" r="1.2"/>
+    <circle cx="626" cy="111" r="1"/><circle cx="773" cy="125" r="1.6"/>
+    <circle cx="819" cy="36" r="1.3"/><circle cx="1020" cy="47" r="1.2"/>
+    <circle cx="1058" cy="75" r="1.5"/><circle cx="1147" cy="58" r="1.5"/>
+    <circle cx="1161" cy="22" r="1"/><circle cx="1089" cy="112" r="1"/>
+  </g>
+  <circle cx="937" cy="148" r="114" fill="none" stroke="#ffdfa6" stroke-opacity=".45"/>
+  <circle cx="937" cy="148" r="106" fill="url(#moon)"/>
+  <path fill="#fff8dc" opacity=".54" d="M1018 90h102l-51 3h-81zM831 129h74l-41 3H736zM936 163h133l-72 4H863z"/>
+
+  <!-- Distant ridges and cloud bands -->
+  <path fill="url(#mist)" d="M390 253l144-60 29 10 59-54 18 2 37-35 16 22 9 1 49 48 31-10 22 13 43-40 21 25 19 9 37 30 76-48 30-34 14 3 30-37 26 5 32-32 11 15 14 7 33 43v184H390z"/>
+  <path fill="#94d4bc" opacity=".52" d="M677 116l-23 53-27 14 10-15-68 39 53-58 18 2zM847 150l-6 22-39 38 12-26zM1142 71l-23 55-3-16-58 65 46-75 6 3z"/>
+  <path fill="#70bfaf" d="M1200 157l-94 8-64 1-74 15 152 3-132 16 153-3 59-6zM405 223l118-41 98 11 26-2 91 15-176 14z"/>
+  <path fill="#276972" d="M349 251l169-46 87 24 35-26 25-4 35-29 13 5 39-42 17 4 26 42 16 7 24 36 94 38 87-38 36-48 20-4 20-26 13 11 8 24 30-42 9 5 31-32 17 7v203H349z"/>
+  <path fill="#43938c" d="M752 133l-18 47-33 26 13-19-96 59 22-43 25-4 35-29 13 5zM1092 144l-13 38-71 61 44-69 20-4zM1183 110l-19 50-51 39 30-62 9 5z"/>
+  <path fill="#68b4a9" opacity=".72" d="M542 268l146-31 58 5 105-13-83 22 92 3-72 22zM1200 206l-98 10-72 18 170-5z"/>
+
+  <!-- Moon gate, roof, eaves and pillars -->
+  <g fill="#102f37">
+    <path d="M928 122l3-21 3 21c10 10 21 15 39 15l8-4-7 10-11 3H899l-11-3-7-10 8 4c18 0 29-5 39-15z"/>
+    <path d="M905 145h52v7h-52zM908 152h6v34h-6zM948 152h6v34h-6zM921 152h3v34h-3zM938 152h3v34h-3zM900 183h62v6h-62zM894 189h74v6h-74z"/>
+    <path d="M907 150l15 1-10 12zM955 150l-15 1 10 12z"/>
+    <circle cx="931" cy="113" r="3"/>
+  </g>
+  <path fill="none" stroke="#19383a" stroke-width="2" d="M900 174v11m0-8h21m20 0h21m0-3v11"/>
+  <path d="M853 98q8-1 12 6 4-10 17-11-11 4-16 15-5-7-13-10m25-15q7 0 9 4 3-7 12-7-8 3-11 11-3-5-10-8" fill="#295559"/>
+
+  <!-- Cliff and reflected light -->
+  <path fill="url(#near)" d="M606 320l74-50 19-5 62-53 24 8 41 42 28-36 12-2 19-23 22-9 51 1 24 9 10 27 34 45 36 12 72-71 31-7 35-35v147z"/>
+  <path fill="#327e78" d="M761 212l-18 29 5-1-67 62 22-30-30 15 26-22zM899 196l-21 34-9 4-21 39-31 10 37-57 12-2 19-23zM935 196l-34 47 5-22-43 59 13-36 31-49zM958 195l-17 43 2-21-28 34 23-53zM1200 173l-34 58-68 31 36-47 31-7z"/>
+  <path fill="#0a2430" d="M0 260l187-35 219 63 79-8 80-29 96 49 53-18 52-32 28 13 46 43 61-16 11-9 30 1 31-17 10 4 17-10 40 21 35-9 51-35 18 6 56-39v117H0z"/>
+  <path stroke="#70c8b6" stroke-opacity=".35" fill="none" d="M640 309l75-20 52-30 42 23m47-17 18-34 10-6 19-27m33 32 20-32h8m74 96 48-13 42-33 20-3 52-33"/>
+  <path fill="url(#fade)" d="M0 0h900v320H0z"/>
+
+  <!-- Trace across the ridge -->
+  <path d="M487 261l119-39 71-106 75 17 49-62 65-27" fill="none" stroke="#efd599" stroke-width="1.5"/>
+  <g stroke="#ffdfa2" stroke-width="2" fill="#133e46">
+    <circle cx="606" cy="222" r="4"/><circle cx="677" cy="116" r="6"/>
+    <circle cx="752" cy="133" r="4"/><circle cx="801" cy="71" r="4"/>
+  </g>
+  <circle cx="677" cy="116" r="12" fill="none" stroke="#ffdfa2" stroke-opacity=".52"/>
+  <path fill="#ffdfa2" d="M866 29l3 12 11 3-11 3-3 12-3-12-11-3 11-3zM487 255l6 6-6 6-6-6zM1113 42l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>
+
+  <!-- Hand-lettered wordmark -->
+  <g transform="translate(82 99)" stroke="#edfff7" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M3 26l44 56M47 26L3 82M72 26v56"/>
+    <path d="M144 26v56m0-28a26 28 0 1 1-52 0 26 28 0 1 1 52 0M169 82V26m0 22c4-30 46-31 46 1v33"/>
+    <path stroke="#f4d292" d="M240 54h28"/>
+    <path d="M332 32c-13-12-39-7-39 6 0 21 42 9 42 30 0 16-27 20-44 8M358 2v80m1-25 37-31m-23 20 26 36M421 26v56M447 2v80M473 2v80M536 32c-13-12-39-7-39 6 0 21 42 9 42 30 0 16-27 20-44 8"/>
+    <path fill="#f4d292" stroke="none" d="M72-7l9 9-9 9-9-9zM421-7l9 9-9 9-9-9z"/>
+  </g>
+  <g transform="translate(84 218)" fill="none" stroke="#9dded0" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M0 17L6 0l6 17M2 11h8M31 3C27-3 19 0 19 8s8 11 12 7V9h-6M50 0H39v16h11M39 8h9M58 17V0l11 16V-1M76 0h13m-6.5 0v17"/>
+    <path d="M125 2c-4-4-11-2-11 2 0 6 11 2 11 8 0 5-8 6-12 2M134-1v18m0-7 11-11m-7 7 8 11M154 0h10m-5 0v16m-5 0h10M173-1v17h10M192-1v17h10M221 2c-4-4-11-2-11 2 0 6 11 2 11 8 0 5-8 6-12 2"/>
+    <path d="M247 0v16m-8-8h16" stroke="#edcf93"/>
+    <path d="M273 17V0h6a4.5 4.5 0 0 1 0 9h-6M291-1l6 9 6-9m-6 9v9M310 0h13m-6.5 0v17M331-1v18m0-9h11m0-9v18M350 8a6 8 0 1 0 12 0 6 8 0 1 0-12 0M370 17V0l11 16V-1"/>
+    <path d="M429 3C425-3 417 0 417 8s8 11 12 5M438-1v17h10M456 0h10m-5 0v16m-5 0h10"/>
+  </g>
+</svg>

@@ -5,14 +5,10 @@ from __future__ import annotations
 import json
 import os
 import struct
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
 
 from xian_skills.cli.main import main
 from xian_skills.events.analyze import analyze
@@ -305,6 +301,7 @@ class CliTests(unittest.TestCase):
         self._env = os.environ.copy()
         self.tmp = tempfile.TemporaryDirectory()
         os.environ["XIAN_HOME"] = self.tmp.name
+        os.environ.pop("XIAN_CONFIG", None)
         os.environ["XIAN_DATA"] = str(Path(self.tmp.name) / "data")
 
     def tearDown(self):

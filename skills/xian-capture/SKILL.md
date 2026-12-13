@@ -1,38 +1,18 @@
 ---
 name: xian-capture
-description: >-
-  在用户明确授权后录制本机模拟器流量，流式解析《一念逍遥》ZM/msgpack 协议与对时后上行，支持切磋拆场、combat_user 面板提取与脱敏。
-  当用户明确要求抓包录制、解析已有 pcap、统计 cap.jsonl 或拆解切磋/秘境战斗帧时使用。
+description: 仅在玩家明确要求处理本人有权使用的《一念逍遥》本地会话记录时使用，优先返回脱敏统计。
 ---
 
 # xian-capture
 
-解析协议帧、读取 `attrib_update`/`skill_hit` 下标或提取战斗面板前，必读 [references/zm-protocol-and-combat-messages.md](references/zm-protocol-and-combat-messages.md)。
+优先使用玩家指定的已有资料。只看汇总、必要字段与样本范围，说明计数口径和局限。涉及记录格式时查 [本地记录参考](references/zm-protocol-and-combat-messages.md)。
 
-## CLI 调用入口
+检查环境不等于同意采集。新录制涉及设备权限变更和敏感数据，先说明范围、影响、时长、保存位置及停止方式，必须获得明确同意才可加 `--yes`。不得自行提权、索取凭据或扩大采集范围。
 
-不要假设当前工作目录在源码仓库或 `xian` 已加入 `PATH`，按当前 Shell 调用启动器（可用 `xian capture --help` 查参数）：
+不要把原始文件、会话标识、账号信息或其他玩家标识发送给云端模型、写进报告或提交到仓库。返回前检查脱敏结果。
 
-- **PowerShell**：`& (Join-Path $(if ($env:XIAN_HOME) { $env:XIAN_HOME } else { Join-Path $HOME ".xian-skills" }) "bin\xian.ps1") <子命令>`
-- **Windows CMD**：`"%USERPROFILE%\.xian-skills\bin\xian.cmd" <子命令>`（自定义 `XIAN_HOME` 时用 `"%XIAN_HOME%\bin\xian.cmd"`）
-- **Git Bash / POSIX sh**：`"${XIAN_HOME:-$HOME/.xian-skills}/bin/xian" <子命令>`
+下文 `xian` 代表本地启动器。按所在 Shell 选一条，参数追加在末尾：
 
-## 授权与抓包解析命令
-
-检查环境或验证功能绝不等于抓包授权。开始录制前必须告知用户：将尝试执行 `adb root` 并在模拟器内启动 `tcpdump`，抓包产物仅保存在本机数据目录 `captures/<session>/`，不上传外部服务，账号登录由用户本人完成。获得明确同意后才可加 `--yes`：
-
-```text
-xian capture start --session <会话名> --minutes 10 --profile full --yes
-xian capture stop --json
-xian capture status --json
-xian capture parse --pcap <文件.pcap> --output <out.jsonl> --profile full --json
-xian capture stats --jsonl <out.jsonl> --json
-xian capture battles --jsonl <out.jsonl> [--output <battles.json>] --json
-```
-
-## 协议与隐私安全准则
-
-- 未传 `--yes` 时 `capture start` 返回退出码 `4`；同一时刻只录一场，全量采集不要按端口过滤。
-- 当模拟器内 `tcpdump` 不支持 `-C` 按大小分卷时，采集器会自动切换至 `rotate_single` 定时单文件无缝轮转；若模拟器不支持 Root，在线录制不可用，但离线解析已有 `pcap`/`jsonl` 及配置研究不受影响。
-- `capture battles` 会按战斗起止切分场次、优先提取 `combat_user` 总面板快照并统计伤害与暴击率，默认将全部玩家十六进制 RID 与切磋镜像标识掩码为 `<REDACTED_RID#xxxx>`。
-- 认证凭据（`password`/`token`/`cookie`/`auth_ticket` 等）自动脱敏为 `[redacted]`，游戏内门票业务字段 `ticket` 原样保留；原始 `pcap` 与 `jsonl` 严禁提交进 Git 或外发。
+- PowerShell：`& (Join-Path $(if ($env:XIAN_HOME) { $env:XIAN_HOME } else { "$HOME\.xian-skills" }) 'bin\xian.ps1')`
+- CMD：`"%USERPROFILE%\.xian-skills\bin\xian.cmd"`，自定义目录用 `"%XIAN_HOME%\bin\xian.cmd"`
+- Bash：`"${XIAN_HOME:-$HOME/.xian-skills}/bin/xian"`

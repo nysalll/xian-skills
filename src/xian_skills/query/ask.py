@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -284,13 +285,16 @@ def build_catalog(tables: Path, dest: Path, provenance: dict) -> dict:
     dest.mkdir(parents=True, exist_ok=True)
     table_rows = []
     names = []
+    unreadable = 0
     nonempty_count = runtime_count = empty_count = 0
     for path in sorted(tables.rglob("*.json")):
         if path.name.startswith(".") or path.name.startswith("_") or path.name in _SKIP_JSON_NAMES:
             continue
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
+            raw = path.read_bytes()
+            payload = json.loads(raw.decode("utf-8-sig"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            unreadable += 1
             continue
         data = payload.get("data") if isinstance(payload, dict) and "data" in payload else payload
         rel = path.relative_to(tables).as_posix()
@@ -312,11 +316,13 @@ def build_catalog(tables: Path, dest: Path, provenance: dict) -> dict:
                     fks = str(fk)
                     if fks not in fields_seen:
                         fields_seen[fks] = None
-                rec_id = str(row.get("id", key)) if isinstance(data, list) else str(key)
+                position_only = isinstance(data, list) and row.get("id") is None
+                rec_id = str(key if position_only or isinstance(data, dict) else row["id"])
                 for field in NAME_FIELDS:
                     value = row.get(field)
                     if isinstance(value, str) and value.strip():
-                        names.append({"table": rel, "id": rec_id, "field": field, "value": value})
+                        names.append({"table": rel, "id": rec_id, "field": field, "value": value,
+                                      "id_kind": "position" if position_only else "key"})
         fields = list(fields_seen.keys())
         data_status = (payload.get("data_status") if isinstance(payload, dict) else None) or (
             "nonempty" if entries > 0 else "empty"
@@ -333,6 +339,7 @@ def build_catalog(tables: Path, dest: Path, provenance: dict) -> dict:
             "data_status": data_status,
             "fields": fields,
             "path": str(path),
+            "sha256": hashlib.sha256(raw).hexdigest(),
         }
         if isinstance(payload, dict) and payload.get("part_pattern"):
             row_meta["part_pattern"] = payload["part_pattern"]
@@ -344,6 +351,7 @@ def build_catalog(tables: Path, dest: Path, provenance: dict) -> dict:
         "version": provenance.get("version"),
         "snapshot": provenance.get("snapshot"),
         "tables_dir": str(tables),
+        "unreadable_files": unreadable,
         "nonempty_tables": nonempty_count,
         "runtime_generated_tables": runtime_count,
         "empty_tables": empty_count,
@@ -353,6 +361,7 @@ def build_catalog(tables: Path, dest: Path, provenance: dict) -> dict:
     (dest / "catalog.json").write_text(json.dumps(catalog, ensure_ascii=False), encoding="utf-8")
     return {
         "dir": str(dest),
+        "unreadable_files": unreadable,
         "tables": len(table_rows),
         "nonempty_tables": nonempty_count,
         "runtime_generated_tables": runtime_count,
@@ -443,6 +452,46 @@ def _name_match(question: str, value: str, literals: list[str]) -> bool:
 _GENERIC_NEEDLES = frozenset({"level", "levels", "upgrade", "cost", "item", "skill", "reward", "value", "rate", "limit"})
 
 
+def table_stem(rel: str) -> str:
+    """Keep old/new and channel suffixes distinct; strip exporter suffixes only."""
+    return rel.replace("\\", "/").rsplit("/", 1)[-1].split(".lua", 1)[0].removesuffix(".json")
+
+
+def _catalog_warnings(catalog, names, tables):
+    issues = []
+    if not catalog.get("channel") or not catalog.get("version"):
+        issues.append("索引缺渠道或版本，不能当成当前服规则。")
+    if catalog.get("unreadable_files"):
+        issues.append(f"建索引时跳过 {catalog['unreadable_files']} 份不可读文件，不能据此排除其他记录。")
+    entities = {}
+    for row in names:
+        entities.setdefault(row["value"], set()).add((row["table"], row["id"]))
+    for label, keys in entities.items():
+        if len(keys) > 1:
+            examples = "、".join(f"{t}#{k}" for t, k in sorted(keys)[:3])
+            issues.append(f"同名「{label}」有 {len(keys)} 个候选，例如 {examples}。先核对入口和主键，不能取排名第一条。")
+            if len(issues) >= 5:
+                break
+    if any(n.get("id_kind") == "position" for n in names):
+        issues.append("position 是数组下标，不能用作实体 ID。")
+    families = {}
+    for row in catalog.get("tables", []):
+        stem = re.sub(r"_part\d+$", "", table_stem(row["rel"]))
+        base = re.sub(r"_(?:old|new|legacy|no_public|v\d+)$", "", stem)
+        families.setdefault(base, set()).add(stem)
+    for hit in tables:
+        stem = re.sub(r"_part\d+$", "", table_stem(hit["table"]))
+        base = re.sub(r"_(?:old|new|legacy|no_public|v\d+)$", "", stem)
+        variants = sorted(families.get(base, ()))
+        if len(variants) > 1:
+            issues.append(f"同系列表并存：{'、'.join(variants[:5])}。沿加载分支确认选表，不能按后缀判断新旧或合并。")
+        if re.search(r"_(old|legacy|no_public|deprecated|bak)(?:_|$)", stem):
+            issues.append(f"{stem} 有历史或渠道命名线索，名称不能证明已废弃或已开放。")
+        if hit["data_status"] != "nonempty" or not hit["entries"]:
+            issues.append(f"{hit['table']} 状态 {hit['data_status']}，核对分片和运行时加载，不能按零处理。")
+    return list(dict.fromkeys(issues))[:10]
+
+
 def ask(catalog: dict, question: str, limit: int = 20) -> dict:
     literals, tokens = _terms(question)
     provenance = {
@@ -468,8 +517,7 @@ def ask(catalog: dict, question: str, limit: int = 20) -> dict:
     for row in catalog.get("tables") or []:
         rel = row["rel"]
         rel_lower = rel.lower()
-        leaf_stem = rel_lower.rsplit("/", 1)[-1]
-        stem_base = leaf_stem.split(".lua", 1)[0].removesuffix(".json")
+        stem_base = table_stem(rel_lower)
         fields = [field.lower() for field in row.get("fields") or []]
 
         score = 100 if rel in name_tables else 0
@@ -498,6 +546,7 @@ def ask(catalog: dict, question: str, limit: int = 20) -> dict:
             "data_status": row.get("data_status") or ("nonempty" if row.get("entries") else "empty"),
             "fields": row["fields"],
             "path": row["path"],
+            "sha256": row.get("sha256"),
             "relevance_score": score,
         }
         if row.get("part_pattern"):
@@ -511,6 +560,8 @@ def ask(catalog: dict, question: str, limit: int = 20) -> dict:
     return {
         "question": question,
         "provenance": provenance,
+        "scope": "仅索引候选。相关度不是生效概率，主键、名称和配置不能证明当前入口使用或服务端结算。",
+        "warnings": _catalog_warnings(catalog, [s[2] for s in scored_names], table_hits),
         "literals": literals,
         "topic_tokens": tokens,
         "name_hits": name_hits,
@@ -816,7 +867,7 @@ def link_id(
         "semantic_hits": semantic_hits[:limit] if limit and limit > 0 else semantic_hits,
         "value_matches": value_matches[:limit] if limit and limit > 0 else value_matches,
         "note": (
-            "semantic_reference 表示主键或具有明确 ID/图标/奖励/消耗语义的跨表引用；"
+            "semantic_reference 是主键或按字段名推测的候选引用；primary_key 是定义自身，不能证明跨表关系或实际生效。"
             "value_match 表示仅数值或字符串相等、尚未确认引用语义的候选关联。"
         ),
     }
@@ -827,9 +878,9 @@ def format_link_report(report: dict) -> str:
     lines = [
         f"跨表关联查询: {report.get('record_id')} (mode={report.get('link_mode', 'all')})",
         f"来源: channel={prov.get('channel') or '未指定'} version={prov.get('version') or '未指定'} snapshot={prov.get('snapshot') or '未指定'}",
-        f"共发现 {report.get('total_matches', 0)} 处匹配（明确引用 {report.get('semantic_count', 0)}，候选值匹配 {report.get('value_match_count', 0)}），涉及 {report.get('tables_matched', 0)} 张表：",
+        f"共发现 {report.get('total_matches', 0)} 处匹配（主键或候选引用 {report.get('semantic_count', 0)}，候选值匹配 {report.get('value_match_count', 0)}），涉及 {report.get('tables_matched', 0)} 张表：",
         "",
-        "[明确引用 semantic_reference]",
+        "[主键与候选引用 semantic_reference；字段语义不能证明实际调用]",
     ]
     sem = report.get("semantic_hits") or []
     if sem:

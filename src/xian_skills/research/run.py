@@ -2,49 +2,60 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
 
 from xian_skills.errors import XianError
-from xian_skills.query.ask import ask, link_id, load_catalog
-from xian_skills.query.engine import search_text
+from xian_skills.query.ask import NAME_FIELDS, ask, link_id, load_catalog, table_stem
+from xian_skills.research.evidence import assess, check_sources, find_references
 from xian_skills.research.plan import SECTIONS, plan
 from xian_skills.updates.records import same_channel_history
 from xian_skills.version import __version__
 
 
-def _sample_table_records(table_path: Path, literals: list[str], max_samples: int = 5) -> dict:
-    """Read an actual exported `.json` table to extract real matching rows or representative schema rows."""
+def _sample_table_records(table_path: Path, literals: list[str], digest: str | None, max_samples: int = 5) -> dict:
+    """Only entity names and record keys identify rows. Body text is not an entity match."""
     if not table_path.is_file():
         return {"readable": False, "matched_rows": [], "sample_rows": []}
     try:
-        payload = json.loads(table_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        raw = table_path.read_bytes()
+        if digest and hashlib.sha256(raw).hexdigest() != digest:
+            raise XianError(f"{table_path.name} 在建索引后发生变化，请重建 catalog 再核对机制。")
+        payload = json.loads(raw.decode("utf-8-sig"))
+    except (OSError, ValueError):
         return {"readable": False, "matched_rows": [], "sample_rows": []}
 
     data = payload.get("data") if isinstance(payload, dict) and "data" in payload else payload
-    if isinstance(data, dict):
-        items = list(data.items())
-    elif isinstance(data, list):
-        items = [(str(idx), row) for idx, row in enumerate(data)]
-    else:
-        return {"readable": True, "matched_rows": [], "sample_rows": []}
+    if not isinstance(data, (dict, list)):
+        return {"readable": False, "matched_rows": [], "sample_rows": []}
 
+    needles = set(literals)
+    items = data.items() if isinstance(data, dict) else enumerate(data)
     matched_rows = []
     sample_rows = []
     for key, row in items:
         if len(sample_rows) < 2:
             sample_rows.append({"id": str(key), "row": _compact_obj(row)})
-        if literals:
-            blob = json.dumps(row, ensure_ascii=False)
-            if any(lit in blob for lit in literals):
-                matched_rows.append({"id": str(key), "row": _compact_obj(row)})
-                if len(matched_rows) >= max_samples:
+        record_id = key if isinstance(data, dict) else (row.get("id") if isinstance(row, dict) else None)
+        match = "key" if record_id is not None and str(record_id) in needles else None
+        if isinstance(row, dict):
+            for field in sorted(NAME_FIELDS):
+                if isinstance(row.get(field), str) and row[field] in needles:
+                    match = field
                     break
+        if match:
+            matched_rows.append({
+                "id": str(record_id) if record_id is not None else f"position:{key}",
+                "matched_by": match,
+                "row": _compact_obj(row),
+            })
+            if len(matched_rows) >= max_samples:
+                break
     return {
         "readable": True,
-        "entries": len(items),
+        "entries": len(data),
         "data_status": payload.get("data_status") if isinstance(payload, dict) else None,
         "matched_rows": matched_rows,
         "sample_rows": sample_rows,
@@ -75,25 +86,29 @@ def _infer_sibling_dirs(catalog: dict, catalog_path: Path) -> tuple[Path | None,
     cat_base = Path(catalog_path) if Path(catalog_path).is_dir() else Path(catalog_path).parent
     ws_root = tables_dir.parent if tables_dir is not None else cat_base.parent
     index_dir = (ws_root / "index") if (ws_root / "index").is_dir() else (cat_base if (cat_base / "master_index.json").is_file() else None)
-    lua_dir = (ws_root / "src") if (ws_root / "src").is_dir() else None
+    lua_dir = (ws_root / "src") if tables_dir and (ws_root / "src").is_dir() else None
     return tables_dir, index_dir, lua_dir
 
 
 def run_question(
     question: str,
     catalog_path: Path,
-    out_dir: Path,
+    out_dir: Path | None,
     history: list[dict] | None = None,
     *,
     lua_root: Path | None = None,
+    channel: str = "",
+    terms: list[str] | None = None,
 ) -> dict:
     catalog = load_catalog(catalog_path)
     tables_dir, index_dir, inferred_lua_dir = _infer_sibling_dirs(catalog, Path(catalog_path))
     if lua_root is not None and not Path(lua_root).is_dir():
         raise XianError(f"指定的源码目录不存在：{lua_root}。请核对与导表的版本是否一致。")
     active_lua_dir = Path(lua_root) if lua_root is not None else inferred_lua_dir
-
-    asked = ask(catalog, question, limit=25)
+    terms = list(dict.fromkeys(t.strip() for t in terms or [] if t.strip()))
+    asked = ask(catalog, " ".join([question, *terms]), limit=25)
+    provenance = asked["provenance"]
+    source_warnings = check_sources(provenance, tables_dir, active_lua_dir, channel)
     planned = plan(
         question,
         index_dir=str(index_dir) if index_dir else "<索引目录>",
@@ -106,17 +121,23 @@ def run_question(
     facts: list[dict] = []
     inferences: list[dict] = []
     hypotheses: list[str] = []
-    unknown: list[str] = []
-    if "updates" in planned["tags"] and history_note["reason"]:
-        unknown.append(history_note["reason"])
+    unknown: list[str] = [*source_warnings, *asked["warnings"]]
+    if not tables_dir:
+        unknown.append("索引原导表目录不可用，名称记录不能代替实际表值。")
+    if any(not th.get("sha256") for th in asked["table_hits"][:8]):
+        unknown.append("旧索引缺少导表指纹，无法排除建索引后换表；请重建 catalog。")
+    if "updates" in planned["tags"]:
+        unknown.append("本次只查一个索引。要断言新增、删除或改版，必须比较两版配置与入口代码。")
+        if history and history_note["reason"]:
+            unknown.append(history_note["reason"])
 
     # 1. Exact name matches + cross-table semantic link tracing for top 3 matched IDs
     linked_evidence = []
     if asked["name_hits"]:
         for hit in asked["name_hits"][:10]:
-            facts.append(
+            inferences.append(
                 {
-                    "statement": f"目录索引 `{hit['table']}` 记录 `{hit['id']}` 的 `{hit['field']}` 匹配名称 `{hit['value']}`。",
+                    "statement": f"索引候选 `{hit['table']}` 记录 `{hit['id']}` 的 `{hit['field']}` 匹配 `{hit['value']}`。",
                     "value": hit["value"],
                     "channel": hit.get("channel"),
                     "version": hit.get("version"),
@@ -125,29 +146,37 @@ def run_question(
                     "id": hit["id"],
                 }
             )
-        if tables_dir is not None:
+        if tables_dir is not None and out_dir is not None:
             seen_ids: set[str] = set()
             for hit in asked["name_hits"][:3]:
                 rid = str(hit["id"])
-                if rid in seen_ids:
+                if rid in seen_ids or hit.get("id_kind") == "position" or hit["value"] not in question:
+                    continue
+                if not hit.get("id_kind"):
+                    unknown.append("旧索引未区分记录键与数组位置，已跳过自动 ID 反查。")
                     continue
                 seen_ids.add(rid)
                 try:
                     lrep = link_id(tables_dir, rid, asked["provenance"], limit=12, mode="semantic")
-                    if lrep.get("semantic_count", 0) > 0:
+                    if lrep["unreadable_files"] or lrep["truncated_depth"] or lrep["semantic_count"] > 12:
+                        unknown.append(f"ID {rid} 的关联结果不完整，存在文件、深度或数量限制。")
+                    candidates = [h for h in lrep["semantic_hits"]
+                                  if h["relation"] != "primary_key" and h["table"] != hit["table"]]
+                    if candidates:
                         linked_evidence.append(
                             {
                                 "record_id": rid,
                                 "label": hit["value"],
-                                "semantic_count": lrep["semantic_count"],
-                                "tables_matched": lrep["tables_matched"],
-                                "top_semantic_hits": lrep["semantic_hits"][:8],
+                                "source_table": hit["table"],
+                                "semantic_count": len(candidates),
+                                "tables_matched": len({h["table"] for h in candidates}),
+                                "top_semantic_hits": candidates[:8],
                             }
                         )
-                        facts.append(
+                        inferences.append(
                             {
-                                "statement": f"`{hit['value']}` (`ID={rid}`) 有 `{lrep['semantic_count']}` 处候选关联，需核对字段含义与读取位置。",
-                                "referenced_tables": sorted({h["table"] for h in lrep["semantic_hits"]}),
+                                "statement": f"`{hit['value']}` (`ID={rid}`) 抽样有 `{len(candidates)}` 处候选关联，需核对字段含义与读取位置。",
+                                "referenced_tables": sorted({h["table"] for h in candidates}),
                             }
                         )
                 except (OSError, ValueError, XianError) as exc:
@@ -160,16 +189,17 @@ def run_question(
     if asked["table_hits"]:
         for th in asked["table_hits"][:8]:
             tpath = Path(th["path"]) if th.get("path") else (tables_dir / th["table"] if tables_dir else Path(""))
-            labels = [hit["value"] for hit in asked["name_hits"] if hit["table"] == th["table"]]
-            sampled = _sample_table_records(tpath, labels + asked["literals"])
+            labels = [hit["value"] for hit in asked["name_hits"]
+                      if hit["table"] == th["table"] and hit["value"] in question]
+            sampled = _sample_table_records(tpath, labels + asked["literals"] + terms + planned["consumer_terms"], th.get("sha256"))
             if not sampled["readable"]:
                 unknown.append(f"无法读取索引指向的 {th['table']}，请核对导表与索引是否同版。")
-            elif th.get("data_status") == "runtime_generated":
-                unknown.append(f"{th['table']} 是动态表，需核对分片和实际加载入口。")
+            elif sampled["entries"] != th["entries"]:
+                raise XianError(f"{th['table']} 的实际记录数与索引不同，请重建 catalog。")
             table_inspections.append(
                 {
                     "table": th["table"],
-                    "entries": th["entries"],
+                    "entries": sampled.get("entries"),
                     "data_status": th.get("data_status"),
                     "fields": (th.get("fields") or [])[:30],
                     "matched_rows": sampled.get("matched_rows") or [],
@@ -179,7 +209,7 @@ def run_question(
             if sampled.get("matched_rows"):
                 facts.append(
                     {
-                        "statement": f"配置表 `{th['table']}`（共 `{th['entries']}` 条）中检出 `{len(sampled['matched_rows'])}` 条包含问题关键词的真实记录。",
+                        "statement": f"配置表 `{th['table']}` 名称或记录键匹配：{', '.join(r['id'] for r in sampled['matched_rows'])}。仅说明记录存在。",
                         "table": th["table"],
                         "sample_ids": [r["id"] for r in sampled["matched_rows"][:5]],
                     }
@@ -191,38 +221,42 @@ def run_question(
             }
         )
 
-    # Prefer readers over generated config declarations, using a single bounded query.
+    # A textual hit is never a verified execution path.
     code_snippets = []
-    search_terms = planned["consumer_terms"] or (asked["literals"][:2] + asked["topic_tokens"][:2])
+    stems = [re.sub(r"_part\d+$", "", table_stem(t["table"])) for t in table_inspections[:4]]
+    search_terms = terms or planned["consumer_terms"] or (stems + asked["literals"][:2] + asked["topic_tokens"][:2])
     if active_lua_dir is None:
         unknown.append("缺少对应版本的业务源码，尚未核实实际生效条件。")
-    elif search_terms:
-        pattern = "|".join(re.escape(term) for term in search_terms)
-        sres = search_text(active_lua_dir, pattern, limit=24, regex=True, logic_only=True, context=1)
-        grouped = {}
-        specific_first = sorted(search_terms, key=len, reverse=True)
-        for hit in sres["matches"]:
-            for term in specific_first:
-                if term.lower() in hit["snippet"].lower():
-                    grouped.setdefault(term, []).append(hit)
-                    break
-        code_snippets = [{"term": term, "matches": hits[:6]} for term, hits in grouped.items()]
-        if sres["skipped_oversize"]:
-            unknown.append(f"有 {sres['skipped_oversize']} 个源码文件超过检索大小上限。")
-        if not code_snippets:
-            unknown.append("在本次有限检索中未找到读取位置。请核对别名、动态键和反编译缺口。")
-        if code_snippets:
-            inferences.append(
-                {
-                    "statement": f"在反编译 Lua 源码中定位到 `{sum(len(x['matches']) for x in code_snippets)}` 处代码行命中，可继续用 `xian lua extract-fn` 提取完整函数逻辑。",
-                    "files": sorted({m["rel"] for x in code_snippets for m in x["matches"]}),
-                }
-            )
-
-    if set(planned["tags"]) & {"training", "skill", "pvp", "mijing", "events", "affix_scope"}:
-        unknown.append("本次只检索了客户端证据，不能确定服务端最终结算。")
+    else:
+        code_snippets, limits = find_references(active_lua_dir, search_terms)
+        unknown.extend(limits)
+    if len(asked["table_hits"]) > len(table_inspections):
+        unknown.append("仅抽查排名靠前的 8 张表，不能据此排除其他表。")
+    unknown.append("客户端静态证据不能确定服务端开关、实际发奖、结算顺序或隐藏公式。")
+    evidence = assess(code_snippets, table_inspections, unknown)
+    evidence["terms"] = {
+        term: [group["role"] for group in code_snippets if group["term"] == term]
+        for term in dict.fromkeys(search_terms)
+    }
+    summary = {
+        "evidence": evidence,
+        "provenance": provenance,
+        "consumer_candidates": [
+            {"term": group["term"], "role": group["role"], "file": hit["rel"], "line": hit["line"]}
+            for group in code_snippets for hit in group["matches"][:2]
+        ],
+        "config_matches": [{"table": t["table"], "keys": [r["id"] for r in t["matched_rows"]]}
+                           for t in table_inspections if t["matched_rows"]],
+        "facts": len(facts),
+        "tables": len(asked["table_hits"]),
+        "names": len(asked["name_hits"]),
+    }
+    if out_dir is None:
+        return summary
+    summary["limitations"] = evidence["warnings"]
 
     evidence_bundle = {
+        "evidence": evidence,
         "question": question,
         "provenance": asked["provenance"],
         "topic_tokens": asked.get("topic_tokens"),
@@ -234,6 +268,7 @@ def run_question(
     }
 
     report = {
+        "evidence": evidence,
         "tool_version": __version__,
         "question": question,
         "provenance": asked["provenance"],
@@ -248,7 +283,7 @@ def run_question(
         "已确认事实": facts,
         "有证据支持的推断": inferences,
         "待验证假设": hypotheses,
-        "当前无法判断": [item for item in unknown if item],
+        "当前无法判断": evidence["warnings"],
         "sections": list(SECTIONS),
     }
 
@@ -259,6 +294,10 @@ def run_question(
 
     lines = [
         f"# 研究证据包与初筛报告：{question}",
+        "",
+        f"> {evidence['summary']} 服务端规则未知。",
+        "",
+        *(f"- `{role}`：{tip}" for role, tip in evidence["roles"].items()),
         "",
         f"- 数据来源：`{asked['provenance']}`",
         f"- 路由标签：`{planned.get('tags')}` | 映射表词根：`{asked.get('topic_tokens')}` | 提取字面词：`{asked.get('literals')}`",
@@ -278,10 +317,10 @@ def run_question(
         lines.append("")
 
     if code_snippets:
-        lines.extend(["## 待核对的客户端读取位置", ""])
+        lines.extend(["## 待核对的客户端线索", ""])
         for group in code_snippets:
             for hit in group["matches"][:2]:
-                lines.append(f"- `{hit['rel']}:{hit['line']}`：`{hit['snippet']}`")
+                lines.append(f"- `{group['role']}` `{hit['rel']}:{hit['line']}`：`{hit['snippet']}`")
         lines.append("")
 
     if table_inspections:
@@ -299,16 +338,8 @@ def run_question(
 
     (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
     return {
+        **summary,
         "out": str(out_dir),
         "evidence_bundle": str(out_dir / "evidence_bundle.json"),
-        "facts": len(facts),
-        "tables": len(asked["table_hits"]),
-        "names": len(asked["name_hits"]),
         "cross_links": len(linked_evidence),
-        "consumer_candidates": [
-            {"term": group["term"], "file": hit["rel"], "line": hit["line"]}
-            for group in code_snippets for hit in group["matches"][:2]
-        ],
-        "limitations": unknown,
-        "provenance": asked["provenance"],
     }

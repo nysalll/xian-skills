@@ -112,8 +112,18 @@ xian research training --tables <导表目录> --skill-id 5134 --from-level 9 --
 
 ## 机制研究、活动与版本更新
 
+日常核对先用只读摘要，不写报告、不做全目录 ID 反查。省略 `--term` 时自动选词；指定时按大小写检索，可重复传入：
+
+```powershell
+xian research run --brief --catalog .\catalog --question "心魔上限没改，提示为什么变了？" --term pvp_demon_limit --term in_demon_punish --json
+```
+
+先看 `evidence.summary`、`warnings` 和每个键的 `terms`，再按 `consumer_candidates` 的文件和行号读完整函数。`insufficient` 是证据不足，`config_only` 只匹配到记录，`indirect_only` 只有间接线索，`client_candidate` 仍需核实调用和输出。角色按静态线索分类，不能判断运行时可达性。`mechanic_verified: false` 表示工具未验证，不代表机制失效；`server_rule: unknown` 不能改写成服务端公式。
+
+新建的 catalog 保存导表指纹。研究命令会核对抽查表的内容、索引与可用构建报告。发现冲突时停止，旧索引缺指纹时提示重建。去掉 `--brief` 可将证据和报告写入 `--output` 目录。
+
 ```text
-xian research run --question TEXT --catalog DIR [--lua-root DIR] [--channel CH] [--output DIR]
+xian research run --question TEXT --catalog DIR [--term KEY ...] [--lua-root DIR] [--channel CH] [--brief | --output DIR]
 xian research analyze --question TEXT
 xian research init-script --name TEXT [--dir DIR]
 xian research mijing --jsonl PATH [--me RID] [--tables PATH] [--channel official|zhengdao] [--skip-skills IDS] [--min-hits N] [--no-redact] [--output FILE]

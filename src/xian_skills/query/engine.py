@@ -66,7 +66,8 @@ def query_index(index_dir: Path, kind: str, text: str, limit: int = 50) -> dict:
                 hits.append({"rel": fitem["rel"], "matched_strings": m_strs[:12], "count": len(m_strs)})
     else:
         raise XianError("kind 必须是 file、table、field、func 或 const")
-    return {"kind": kind, "q": text, "count": len(hits), "hits": hits[:limit]}
+    return {"kind": kind, "q": text, "scope": "索引只说明存在定义或文本，不能证明调用和生效。",
+            "count": len(hits), "hits": hits[:limit]}
 
 
 def _number(text: str):
@@ -102,7 +103,8 @@ def query_table(path: Path, field: str | None, op: str | None, value: str | None
                 rows.append({"id": str(key), "value": current, "row": row})
         if len(rows) >= limit:
             break
-    result = {"table": str(path), "count": len(rows), "hits": rows}
+    result = {"table": str(path), "scope": "仅导表记录。无匹配不等于值为零或玩法已废弃。",
+              "count": len(rows), "hits": rows}
     if isinstance(raw_payload, dict):
         if raw_payload.get("data_status"):
             result["data_status"] = raw_payload["data_status"]
@@ -113,6 +115,29 @@ def query_table(path: Path, field: str | None, op: str | None, value: str | None
         if raw_payload.get("shard_group"):
             result["shard_group"] = raw_payload["shard_group"]
     return result
+
+
+_LUA_NONCODE = re.compile(
+    r"(?P<long>(?:--)?\[(?P<eq>=*)\[.*?(?:\](?P=eq)\]|\Z))"
+    r"|--[^\n]*"
+    r"""|(?P<quoted>"(?:\\.|[^"\\])*(?:"|\Z)|'(?:\\.|[^'\\])*(?:'|\Z))""",
+    re.DOTALL,
+)
+
+
+def _lua_code(body: str) -> str:
+    """Mask comments and literals without moving lines. Keep explicit key lookups."""
+    def mask(match):
+        if match.group("quoted") and re.fullmatch(r"""['"][A-Za-z_]\w*['"]""", match[0]):
+            before = body[max(0, match.start() - 40):match.start()].rstrip()
+            after = body[match.end():match.end() + 16].lstrip()
+            if (before.endswith("[") and after.startswith("]")) or re.search(
+                r"\b(?:query|get_config|get_calc|get_dbase|rawget)\s*\($", before
+            ):
+                return match[0]
+        return "\n".join(" " * len(part) for part in match[0].split("\n"))
+
+    return _LUA_NONCODE.sub(mask, body)
 
 
 def search_text(
@@ -131,15 +156,17 @@ def search_text(
     if not root.exists():
         raise XianError(f"搜索目录不存在：{root}")
 
-    rx = re.compile(text if regex else re.escape(text), re.I)
+    rx = re.compile(text if regex else re.escape(text), 0 if logic_only else re.I)
     hit_files: list[str] = []
     matches: list[dict] = []
     skipped_oversize = 0
+    unreadable = 0
+    limited = False
 
     candidates = [root] if root.is_file() else sorted(root.rglob("*"))
     for path in candidates:
         if logic_only and (path.suffix.lower() != ".lua" or
-                          {"config_lua", "config_fix", "_decompile_tmp"}.intersection(path.parts)):
+                          {"config_lua", "config_fix", "_decompile_tmp"}.intersection(p.lower() for p in path.parts)):
             continue
         if not path.is_file() or path.name.startswith("."):
             continue
@@ -148,27 +175,35 @@ def search_text(
         try:
             fsize = path.stat().st_size
         except OSError:
+            unreadable += 1
             continue
         if fsize > max_size_bytes:
             skipped_oversize += 1
             continue
         try:
-            body = path.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
+            body = path.read_text(encoding="utf-8", errors="strict" if logic_only else "ignore")
+        except (OSError, UnicodeDecodeError):
+            unreadable += 1
             continue
         if not rx.search(body):
             continue
 
+        original = body.split("\n") if logic_only else None
+        if logic_only:
+            body = _lua_code(body)
+            if not rx.search(body):
+                continue
         hit_files.append(str(path))
         rel = path.name if root.is_file() else path.relative_to(root).as_posix()
-        lines = body.splitlines()
+        lines = body.split("\n") if logic_only else body.splitlines()
         file_line_hits = 0
         for idx, raw_line in enumerate(lines):
             if not rx.search(raw_line):
                 continue
             lineno = idx + 1
             snippets: list[str] = []
-            if split_escaped_newlines and "\\n" in raw_line and len(raw_line) > 160:
+            source_snippet = None
+            if not logic_only and split_escaped_newlines and "\\n" in raw_line and len(raw_line) > 160:
                 for seg in raw_line.split("\\n"):
                     if rx.search(seg):
                         s_clean = seg.strip()
@@ -182,11 +217,16 @@ def search_text(
                     prefix = "... " if lo > 0 else ""
                     suffix = " ..." if hi < len(raw_line) else ""
                     snippets.append(f"{prefix}{raw_line[lo:hi].strip()}{suffix}")
+                    if original is not None:
+                        source_snippet = f"{prefix}{original[idx][lo:hi].strip()}{suffix}"
                 else:
                     snippets.append(raw_line.strip())
+                    if original is not None:
+                        source_snippet = original[idx].strip()
 
-            ctx_before = [lines[j][:200] for j in range(max(0, idx - context), idx)] if context > 0 else []
-            ctx_after = [lines[j][:200] for j in range(idx + 1, min(len(lines), idx + 1 + context))] if context > 0 else []
+            source = original or lines
+            ctx_before = [source[j][:200] for j in range(max(0, idx - context), idx)] if context > 0 else []
+            ctx_after = [source[j][:200] for j in range(idx + 1, min(len(lines), idx + 1 + context))] if context > 0 else []
 
             for snip in snippets[:3]:
                 matches.append(
@@ -194,7 +234,8 @@ def search_text(
                         "file": str(path),
                         "rel": rel,
                         "line": lineno,
-                        "snippet": snip,
+                        "snippet": source_snippet or snip,
+                        **({"code": snip} if logic_only else {}),
                         **({"context_before": ctx_before} if ctx_before else {}),
                         **({"context_after": ctx_after} if ctx_after else {}),
                     }
@@ -203,9 +244,11 @@ def search_text(
                 if file_line_hits >= 8 or len(matches) >= max(limit * 3, 60):
                     break
             if file_line_hits >= 8:
+                limited = True
                 break
 
         if len(hit_files) >= limit:
+            limited = True
             break
 
     return {
@@ -216,4 +259,6 @@ def search_text(
         "line_matches_count": len(matches),
         "matches": matches[: max(limit * 2, 40)],
         "skipped_oversize": skipped_oversize,
+        "unreadable_files": unreadable,
+        "limited": limited or len(matches) > max(limit * 2, 40),
     }

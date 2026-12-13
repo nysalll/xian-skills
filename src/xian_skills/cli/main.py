@@ -528,16 +528,20 @@ def cmd_query(args):
 
     provenance = {"channel": args.channel, "version": args.version, "snapshot": args.snapshot}
     text_out = None
+    if args.catalog and not args.build_catalog and (args.q or args.link):
+        cat = load_catalog(_p(args.catalog))
+        for key, value in provenance.items():
+            if value and cat.get(key) and value != cat[key]:
+                raise XianError(f"{key}={value} 与索引中的 {cat[key]} 冲突，不能覆盖索引来源。")
     if args.build_catalog:
         if not args.output:
             raise XianError("构建目录索引需要 --output 指定输出目录")
         payload = build_catalog(_p(args.build_catalog), _p(args.output), provenance)
     elif args.catalog and args.q and not args.link:
-        payload = ask(load_catalog(_p(args.catalog)), args.q, limit=args.limit)
+        payload = ask(cat, args.q, limit=args.limit)
     elif args.link and (args.tables_dir or args.catalog):
         tables_dir = _p(args.tables_dir) if args.tables_dir else None
         if tables_dir is None and args.catalog:
-            cat = load_catalog(_p(args.catalog))
             if not cat.get("tables_dir"):
                 raise XianError("目录索引中缺少 tables_dir，请传入 --tables-dir")
             tables_dir = _p(cat["tables_dir"])
@@ -974,11 +978,15 @@ def cmd_updates_history(args):
 def cmd_research_run(args):
     from xian_skills.research.run import run_question
 
-    cfg = _cfg(args)
-    history = _warehouse(cfg).list_snapshots(args.channel) if args.channel else []
-    out = _p(args.output) if args.output else _warehouse(cfg).root / "research" / "latest"
+    history, out = [], None
+    if not args.brief:
+        cfg = _cfg(args)
+        history = _warehouse(cfg).list_snapshots(args.channel) if args.channel else []
+        out = _p(args.output) if args.output else _warehouse(cfg).root / "research" / "latest"
     lua_root = _p(args.lua_root) if getattr(args, "lua_root", "") else None
-    _print(run_question(args.question, _p(args.catalog), out, history, lua_root=lua_root), args.json)
+    result = run_question(args.question, _p(args.catalog), out, history, lua_root=lua_root,
+                          channel=args.channel, terms=args.term)
+    _print(result, args.json)
     return 0
 
 
@@ -1514,12 +1522,15 @@ def build_parser() -> argparse.ArgumentParser:
     init_script.add_argument("--name", required=True)
     init_script.add_argument("--dir", default="")
     init_script.set_defaults(func=cmd_research_init)
-    run = research_sub.add_parser("run")
+    run = research_sub.add_parser("run", help="核对机制证据与限制，日常查询用 --brief")
     run.add_argument("--question", required=True)
     run.add_argument("--catalog", required=True)
     run.add_argument("--lua-root", dest="lua_root", default="", help="可选：反编译 Lua 目录以同步采集代码证据")
     run.add_argument("--channel", default="")
-    run.add_argument("--output", default="")
+    run.add_argument("--term", action="append", help="指定 Lua 字段或函数名替代自动猜词，可重复")
+    mode = run.add_mutually_exclusive_group()
+    mode.add_argument("--brief", action="store_true", help="只读摘要，不写报告，不遍历跨表 ID 关联")
+    mode.add_argument("--output", default="")
     run.set_defaults(func=cmd_research_run)
 
     runtime = sub.add_parser("runtime", help="查看本机进程；可选 Frida 模块检查")

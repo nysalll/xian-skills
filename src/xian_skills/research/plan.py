@@ -117,6 +117,7 @@ def plan(
 
     return {
         "question": text,
+        "scope": "仅检索计划，尚未核实任何规则。使用 research run --brief 核对索引和代码线索。",
         "tags": tags,
         "topic_tokens": topic_tokens,
         "consumer_terms": readers,
@@ -124,6 +125,8 @@ def plan(
         "steps": steps,
         "must_separate": list(SECTIONS),
         "unknown_until_proven": [
+            "当前入口是否可达、最终选用哪张表、角色状态或活动期次是否满足条件",
+            "未检索到的字段是否已废弃，界面值、默认值是否被后续下发覆盖",
             "未出现在客户端配置与 Lua 代码中的纯服务端结算顺序、隐藏保底分支与在线热控开关",
         ],
     }

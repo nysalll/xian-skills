@@ -4,7 +4,7 @@
 
 ## 按问题选入口
 
-- 机制问题先用 `xian research analyze --question "<原问题>" --json` 获取检索入口。这一步只生成建议，不代表已经读取数据。
+- 机制问题用 `xian research run --brief --catalog <索引> --question "<原问题>" --json`。有确切键时重复传 `--term <键>` 替代猜词，区分大小写。无索引时 `research analyze` 只给检索建议，不代表已读数据。
 - 查看现有数据：`xian status --no-device --json`，以 `warehouse.data_dir` 为准，不拼接默认用户目录。索引一般在数据目录下的 `indexes/<渠道>`。
 - 核对单份快照：`xian client inspect --channel <渠道> --snapshot <ID>`。不要用另一份快照的索引回答当前问题。
 - 技能未更新：在仓库根目录运行 `xian install --project . --platform <平台> --check`。检查用户范围改用 `--user`。
